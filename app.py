@@ -29,6 +29,7 @@ class Transaction(db.Model):
     id = db.Column(db.Integer, primary_key=True)
 
     user_id = db.Column(
+
     db.Integer,
     db.ForeignKey("user.id")
     )
@@ -48,10 +49,14 @@ def clear_data():
 @app.route("/")
 def home():
 
+    if "user_id" not in session:
+        return redirect("/login")
     search = request.args.get("search", "")
     category = request.args.get("category", "")
 
-    query = Transaction.query
+    query = Transaction.query.filter_by(
+        user_id = session["user_id"]
+    )
 
     if search:
         query = query.filter(
@@ -134,6 +139,62 @@ def home():
         study=study,
         monthly_expense=monthly_expense
     )
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+
+    if request.method == "POST":
+
+        username = request.form["username"]
+        password = request.form["password"]
+
+        existing_user = User.query.filter_by(
+            username=username
+        ).first()
+
+        if existing_user:
+            return "Username already exists"
+
+        user = User(
+            username=username,
+            password=password
+        )
+
+        db.session.add(user)
+        db.session.commit()
+
+        return redirect("/login")
+
+    return render_template("signup.html")
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+
+    if request.method == "POST":
+
+        username = request.form["username"]
+        password = request.form["password"]
+
+        user = User.query.filter_by(
+            username=username,
+            password=password
+        ).first()
+
+        if user:
+
+            session["user_id"] = user.id
+
+            return redirect("/")
+
+        return "Invalid Credentials"
+
+    return render_template("login.html")
+
+@app.route("/logout")
+def logout():
+
+    session.pop("user_id", None)
+
+    return redirect("/login")
 
 @app.route("/add", methods=["POST"])
 def add_transaction():
@@ -145,12 +206,13 @@ def add_transaction():
     date = request.form["date"]
 
     new_transaction = Transaction(
-        description=description,
-        amount=amount,
-        category=category,
-        type=transaction_type,
-        date = date
-    )
+    user_id=session["user_id"],
+    description=description,
+    amount=amount,
+    category=category,
+    type=transaction_type,
+    date=date
+)
 
     db.session.add(new_transaction)
     db.session.commit()

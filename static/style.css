@@ -1,8 +1,14 @@
-body{
-    font-family: Arial, sans-serif;
-    background:#f4f6f9;
+*{
     margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background:#f5f7fb;
     padding:30px;
+    color:#222;
 }
 
 .container{
@@ -10,10 +16,34 @@ body{
     margin:auto;
 }
 
-h1{
-    text-align:center;
-    margin-bottom:30px;
+/* Header */
+
+.topbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:25px;
 }
+
+.topbar h1{
+    font-size:32px;
+    color:#1e293b;
+}
+
+.logout-btn{
+    background:#ef4444;
+    color:white;
+    padding:10px 18px;
+    border-radius:8px;
+    text-decoration:none;
+    transition:0.3s;
+}
+
+.logout-btn:hover{
+    background:#dc2626;
+}
+
+/* Dashboard */
 
 .dashboard{
     display:flex;
@@ -24,98 +54,170 @@ h1{
 .card{
     flex:1;
     background:white;
-    padding:20px;
-    border-radius:12px;
-    box-shadow:0 2px 10px rgba(0,0,0,0.1);
+    padding:25px;
+    border-radius:18px;
+    box-shadow:0 8px 25px rgba(0,0,0,0.08);
+    transition:0.3s;
+}
+
+.card:hover{
+    transform:translateY(-8px);
 }
 
 .card h3{
-    margin:0;
-    color:#666;
+    color:#64748b;
+    margin-bottom:10px;
 }
 
 .card p{
-    font-size:28px;
+    font-size:30px;
     font-weight:bold;
-    margin-top:10px;
 }
+
+.income-card{
+    border-left:6px solid rgb(75, 73, 73);
+}
+
+.expense-card{
+    border-left:6px solid rgb(75, 73, 73);
+}
+
+.balance-card{
+    border-left:6px solid rgb(75, 73, 73);
+}
+
+.card i{
+    margin-right:8px;
+}
+
+/* Forms */
 
 form{
     background:white;
     padding:20px;
-    border-radius:12px;
-    box-shadow:0 2px 10px rgba(0,0,0,0.1);
-    margin-bottom:30px;
+    border-radius:18px;
+    box-shadow:0 8px 25px rgba(0,0,0,0.08);
+    margin-bottom:25px;
 }
 
 input,
-select,
-button{
+select{
     padding:12px;
+    border:1px solid #d1d5db;
+    border-radius:10px;
     margin:5px;
-    border:1px solid #ddd;
-    border-radius:8px;
+    outline:none;
+}
+
+input:focus,
+select:focus{
+    border-color:#2563eb;
 }
 
 button{
+    padding:12px 20px;
+    border:none;
+    border-radius:10px;
+    background:#2563eb;
+    color:white;
     cursor:pointer;
+    transition:0.3s;
 }
+
+button:hover{
+    background:#1d4ed8;
+}
+
+/* Charts */
+
+.chart-container{
+    display:flex;
+    gap:20px;
+    margin:30px 0;
+}
+
+.chart-box{
+    flex:1;
+    background:white;
+    padding:20px;
+    border-radius:18px;
+    box-shadow:0 8px 25px rgba(0,0,0,0.08);
+}
+
+/* Table */
 
 table{
     width:100%;
     border-collapse:collapse;
     background:white;
-    border-radius:12px;
+    border-radius:18px;
     overflow:hidden;
+    box-shadow:0 8px 25px rgba(0,0,0,0.08);
 }
 
 th{
-    background:#222;
+    background:#1e293b;
     color:white;
+    padding:15px;
 }
 
-th,td{
+td{
     padding:15px;
     text-align:center;
 }
 
 tr:nth-child(even){
-    background:#f8f8f8;
-}
-.income-card{
-    border-left: 6px solid rgb(57, 57, 57);
+    background:#f8fafc;
 }
 
-.expense-card{
-    border-left: 6px solid rgb(57, 57, 57);
+tr:hover{
+    background:#eef2ff;
 }
 
-.balance-card{
-    border-left: 6px solid rgb(57, 57, 57);
-}
+/* Icons */
 
-.card i{
-    margin-right: 8px;
-}
-
-.card:hover{
-    transform: translateY(-5px);
-    transition: 0.3s;
-}
 a{
     text-decoration:none;
-    margin:0 5px;
-    color:rgb(15, 15, 15);
+    color:#334155;
 }
 
-.fa-trash:hover{
-    transform: translateY(-5px);
-    transition: 0.3s;
-    color:rgb(169, 3, 3);
+.fa-pen{
+    transition:0.3s;
+    
+    transform:translateX(-8px);
+}
+
+.fa-trash{
+    transition:0.3s;
+    transform:translateY(-8px);
 }
 
 .fa-pen:hover{
-    transform: translateX(10px);
-    transition: 0.5s;
-    color:rgb(8, 8, 166);
+    color:#0f3da0;
+    transform:scale(1.2);
+}
+
+.fa-trash:hover{
+    color:#880d0d;
+    transform:scale(1.2);
+}
+
+/* Mobile */
+
+@media(max-width:900px){
+
+    .dashboard{
+        flex-direction:column;
+    }
+
+    .chart-container{
+        flex-direction:column;
+    }
+
+    input,
+    select,
+    button{
+        width:100%;
+        margin:5px 0;
+    }
 }
