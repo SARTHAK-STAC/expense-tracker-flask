@@ -1,23 +1,49 @@
-from flask import Flask, render_template, request, redirect
+from flask import Flask, render_template, request, redirect, session
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 
+
 app = Flask(__name__)
+app.secret_key = "mysecretkey"
 
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///database.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
 
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+
+    username = db.Column(
+        db.String(50),
+        unique=True,
+        nullable=False
+    )
+
+    password = db.Column(
+        db.String(200),
+        nullable=False
+    )
+
 class Transaction(db.Model):
     id = db.Column(db.Integer, primary_key=True)
+
+    user_id = db.Column(
+    db.Integer,
+    db.ForeignKey("user.id")
+    )
     description = db.Column(db.String(100))
     amount = db.Column(db.Float)
     category = db.Column(db.String(50))
     type = db.Column(db.String(20))
     date = db.Column(db.String(20))
+    
 
-from datetime import datetime
+@app.route("/clear")
+def clear_data():
+    Transaction.query.delete()
+    db.session.commit()
+    return redirect("/")
 
 @app.route("/")
 def home():
@@ -88,7 +114,7 @@ def home():
 
     for transaction in transactions:
 
-        if transaction.type == "Expense":
+        if transaction.type == "Expense" and transaction.date:
 
             month = datetime.strptime(
                 transaction.date,
@@ -96,7 +122,6 @@ def home():
             ).strftime("%b")
 
             monthly_expense[month] += transaction.amount
-
     return render_template(
         "index.html",
         transactions=transactions,
