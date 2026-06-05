@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Edit Transaction</title>
+</head>
+<body>
+
+<h1>Edit Transaction</h1>
+
+<form action="/update/{{ transaction.id }}" method="POST">
+
+    <input
+        type="text"
+        name="description"
+        value="{{ transaction.description }}"
+        required
+    >
+
+    <input
+        type="number"
+        step="0.01"
+        name="amount"
+        value="{{ transaction.amount }}"
+        required
+    >
+
+    <button type="submit">
+        Update
+    </button>
+
+</form>
+
+</body>
+</html>
