@@ -105,6 +105,7 @@ from services.subscriptions import (
     has_entitlement,
 )
 from services.wealth import compute_wealth_dashboard
+from ai_routes import register_ai_routes
 from wealth_routes import register_wealth_routes
 
 
@@ -2157,3 +2158,4 @@ def register_routes(app):
         )
 
     register_wealth_routes(app, login_required, require_entitlement)
+    register_ai_routes(app, login_required, require_entitlement)

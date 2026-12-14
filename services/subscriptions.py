@@ -11,14 +11,19 @@ FREE_FEATURES = {
     "basic_analytics",
     "manual_net_worth",
     "basic_insights",
+    "ai_assistant_limited",
 }
 
 PRO_FEATURES = FREE_FEATURES | {
     "pro_ai_insights",
+    "pro_ai_assistant",
     "pro_forecasts",
     "pro_detailed_reports",
     "pro_investment_analytics",
     "pro_enhanced_intelligence",
+    "pro_wealth_twr_xirr",
+    "pro_wealth_ai",
+    "pro_wealth_extended_reports",
 }
 
 

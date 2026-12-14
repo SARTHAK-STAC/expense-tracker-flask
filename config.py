@@ -70,6 +70,18 @@ class BaseConfig:
     HEALTH_METRICS_TOKEN = os.environ.get("HEALTH_METRICS_TOKEN", "")
     ERROR_MONITOR_WEBHOOK_URL = os.environ.get("ERROR_MONITOR_WEBHOOK_URL", "")
 
+    # Phase 4 AI Intelligence configuration (optional providers; deterministic fallback always works)
+    AI_PROVIDER = os.environ.get("AI_PROVIDER", "auto")  # auto | deterministic | openai | ollama
+    OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+    OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1:8b")
+    AI_REQUEST_TIMEOUT_SECONDS = int(os.environ.get("AI_REQUEST_TIMEOUT_SECONDS", "12"))
+    AI_MAX_OUTPUT_TOKENS = int(os.environ.get("AI_MAX_OUTPUT_TOKENS", "450"))
+    AI_FREE_DAILY_LIMIT = int(os.environ.get("AI_FREE_DAILY_LIMIT", "3"))
+    AI_PRO_DAILY_LIMIT = int(os.environ.get("AI_PRO_DAILY_LIMIT", "50"))
+    AI_FREE_MONTHLY_TOKEN_LIMIT = int(os.environ.get("AI_FREE_MONTHLY_TOKEN_LIMIT", "12000"))
+    AI_PRO_MONTHLY_TOKEN_LIMIT = int(os.environ.get("AI_PRO_MONTHLY_TOKEN_LIMIT", "250000"))
+
     DEBUG = False
     TESTING = False
     TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"

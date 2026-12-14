@@ -115,6 +115,18 @@
             </a>
 
             <span class="nav-group-label">Intelligence</span>
+            <a href="{{ url_for('intelligence_overview_page') }}" class="nav-item {% if active_page == 'intelligence' %}active{% endif %}">
+                <i class="fa-solid fa-brain fa-fw"></i>
+                <span>AI Command Center</span>
+            </a>
+            <a href="{{ url_for('intelligence_forecasts_page') }}" class="nav-item {% if active_page == 'forecasts' %}active{% endif %}">
+                <i class="fa-solid fa-compass fa-fw"></i>
+                <span>Forecasts</span>
+            </a>
+            <a href="{{ url_for('intelligence_monthly_report_page') }}" class="nav-item {% if active_page == 'ai_report' %}active{% endif %}">
+                <i class="fa-solid fa-file-lines fa-fw"></i>
+                <span>AI Monthly Report</span>
+            </a>
             <a href="{{ url_for('insights_page') }}" class="nav-item {% if active_page == 'insights' %}active{% endif %}">
                 <i class="fa-solid fa-wand-magic-sparkles fa-fw"></i>
                 <span>Financial insights</span>

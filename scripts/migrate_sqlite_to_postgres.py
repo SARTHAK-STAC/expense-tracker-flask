@@ -47,6 +47,7 @@ TABLE_ORDER = (
     "asset_valuation",
     "asset_price",
     "market_price_cache",
+    "ai_usage_log",
 )
 
 

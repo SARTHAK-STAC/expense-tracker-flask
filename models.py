@@ -646,13 +646,40 @@ class CorporateAction(db.Model):
     created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
 
 
+class AIUsageLog(db.Model):
+    """Per-user AI request, token, and estimated cost audit log (no raw financial payloads)."""
+
+    __tablename__ = "ai_usage_log"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    feature = db.Column(db.String(40), nullable=False, default="assistant")
+    provider = db.Column(db.String(30), nullable=False, default="deterministic")
+    model = db.Column(db.String(60), nullable=False, default="deterministic")
+    prompt_tokens = db.Column(db.Integer, nullable=False, default=0)
+    completion_tokens = db.Column(db.Integer, nullable=False, default=0)
+    total_tokens = db.Column(db.Integer, nullable=False, default=0)
+    estimated_cost_usd = db.Column(
+        db.Numeric(12, 6, asdecimal=True), nullable=False, default=0
+    )
+    status = db.Column(db.String(20), nullable=False, default="ok")
+    usage_date = db.Column(db.String(10), nullable=False, index=True)
+    usage_month = db.Column(db.String(7), nullable=False, index=True)
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+
+    __table_args__ = (
+        db.Index("ix_ai_usage_user_date", "user_id", "usage_date"),
+        db.Index("ix_ai_usage_user_month", "user_id", "usage_month"),
+    )
+
+
 def _seed_plans():
     """Idempotently ensure Free and Pro plan definitions exist."""
     plans_data = [
         {
             "code": "free",
             "name": "Free",
-            "description": "Essential cashflow, budgeting, goals, and net worth tracking.",
+            "description": "Essential cashflow, budgeting, goals, net worth, and rule-based insights.",
             "price_inr_monthly": 0.0,
             "price_usd_monthly": 0.0,
             "features": [
@@ -662,12 +689,13 @@ def _seed_plans():
                 "basic_analytics",
                 "manual_net_worth",
                 "basic_insights",
+                "ai_assistant_limited",
             ],
         },
         {
             "code": "pro",
             "name": "Pro",
-            "description": "AI financial advisor, advanced forecasts, detailed reports, and investment analytics.",
+            "description": "Full AI assistant, forecasting, wealth intelligence, and detailed monthly reports.",
             "price_inr_monthly": 299.0,
             "price_usd_monthly": 4.99,
             "features": [
@@ -677,7 +705,9 @@ def _seed_plans():
                 "basic_analytics",
                 "manual_net_worth",
                 "basic_insights",
+                "ai_assistant_limited",
                 "pro_ai_insights",
+                "pro_ai_assistant",
                 "pro_forecasts",
                 "pro_detailed_reports",
                 "pro_investment_analytics",
@@ -703,7 +733,7 @@ def _seed_plans():
                     active=True,
                 )
             )
-        elif p["code"] == "pro":
+        else:
             existing.features_json = json.dumps(p["features"])
     db.session.commit()
 
@@ -799,6 +829,8 @@ def ensure_schema():
         "CREATE INDEX IF NOT EXISTS ix_asset_price_sym_exch_asof ON asset_price (symbol, exchange, as_of)",
         "CREATE INDEX IF NOT EXISTS ix_asset_val_user_date ON asset_valuation (user_id, valuation_date)",
         "CREATE INDEX IF NOT EXISTS ix_inv_inc_user_date ON investment_income (user_id, income_date)",
+        "CREATE INDEX IF NOT EXISTS ix_ai_usage_user_date ON ai_usage_log (user_id, usage_date)",
+        "CREATE INDEX IF NOT EXISTS ix_ai_usage_user_month ON ai_usage_log (user_id, usage_month)",
     )
     for ddl in index_ddls:
         db.session.execute(text(ddl))

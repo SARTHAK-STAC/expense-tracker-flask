@@ -3,6 +3,7 @@ import hashlib
 import secrets
 
 from models import (
+    AIUsageLog,
     AssetValuation,
     AuthToken,
     BondDetails,
@@ -203,6 +204,7 @@ def delete_user_account_safely(user_id: int) -> bool:
         return False
 
     try:
+        AIUsageLog.query.filter_by(user_id=user_id).delete()
         InvestmentIncome.query.filter_by(user_id=user_id).delete()
         AssetValuation.query.filter_by(user_id=user_id).delete()
         CorporateAction.query.filter_by(user_id=user_id).delete()

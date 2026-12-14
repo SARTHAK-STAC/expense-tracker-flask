@@ -101,7 +101,10 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 | `MAIL_BACKEND` | No | `dev` | `dev`, `memory`, or `smtp` |
 | `MAIL_SERVER` / `MAIL_PORT` | For SMTP | `""` / `587` | SMTP server configuration |
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | For SMTP | `""` | SMTP credentials |
-| `OPENAI_API_KEY` | No | `""` | Optional AI advisor key (Pro feature) |
+| `AI_PROVIDER` | No | `auto` | `auto`, `deterministic`, `openai`, or `ollama` |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | No | `""` / `gpt-4o-mini` | Optional external OpenAI Chat adapter |
+| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | No | `http://127.0.0.1:11434` / `llama3.1:8b` | Optional local Ollama adapter |
+| `AI_FREE_DAILY_LIMIT` / `AI_PRO_DAILY_LIMIT` | No | `3` / `50` | Daily assistant request caps |
 | `MARKET_DATA_PROVIDER` | No | `manual` | `manual` (offline default) or `yahoo` (optional HTTP adapter) |
 | `MARKET_CACHE_TTL_MINUTES` | No | `60` | Minutes before a cached quote is marked `Stale` |
 
@@ -129,9 +132,14 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 
 - **Security**: Salted Werkzeug password hashing, single-use expiring SHA-256 verification/reset tokens, brute-force account lockout (`429`) with automatic expiry reset, tracked session expiry & remote session revocation, strict `user_id` isolation on all queries, CSRF validation on all `POST` requests, `HttpOnly`/`SameSite=Lax` cookies, HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`, and `Strict-Transport-Security` when TLS cookies are active), CSV formula-injection neutralization, upload extension/binary validation, SQLite `PRAGMA foreign_keys=ON`, and credential-redacted structured JSON logs.
 - **Privacy & Data Control**: Downloadable account metadata (`/account/export-profile`), complete personal data & wealth archive (`/account/export-data` & `/backup/export`), full JSON backup/restore including wealth portfolios & investment transactions, retention policy settings, and password + `DELETE` confirmed single-user account deletion (`/account/delete`).
-- **Subscriptions (Freemium)**:
-  - **Free**: Expense/income tracking, basic budgets, savings goals, basic analytics, manual net worth, basic insights, calendar, CSV/JSON portability, manual investment tracking, basic portfolio dashboard/allocation/history, manual FD & bond tracking.
-  - **Pro**: Server-side enforced via `@require_entitlement(...)` on `/insights/ai-summary` (`pro_ai_insights`), `/api/pro/forecasts` (`pro_forecasts`), `/reports/detailed` (`pro_detailed_reports`), `/wealth/investment-analytics` (`pro_investment_analytics`), `/api/pro/wealth-metrics` (`pro_wealth_twr_xirr`), and `/wealth/ai-context` (`pro_wealth_ai`). Expired subscriptions automatically revert to Free. Live payment collection is not activated.
+- **Subscriptions (Freemium & AI Cost Controls)**:
+  - **Free**: Expense/income tracking, basic budgets, savings goals, basic analytics, manual net worth, rule-based insights, calendar, CSV/JSON portability, manual investment/FD/bond tracking, basic monthly financial report, and daily quota-capped deterministic AI assistant (`AI_FREE_DAILY_LIMIT`, `AI_FREE_MONTHLY_TOKEN_LIMIT`).
+  - **Pro**: Server-side enforced via `@require_entitlement(...)` on `/insights/ai-summary` (`pro_ai_insights`), `/api/pro/forecasts` & `/intelligence/forecasts` (`pro_forecasts`), `/reports/detailed` & `/intelligence/monthly-report/detailed` (`pro_detailed_reports`), `/wealth/investment-analytics` (`pro_investment_analytics`), `/api/pro/wealth-metrics` (`pro_wealth_twr_xirr`), `/wealth/ai-context` (`pro_wealth_ai`), higher AI quotas, and optional OpenAI/Ollama executive narratives. Expired subscriptions automatically revert to Free. Live payment collection is not activated.
+
+## Phase 4 AI Financial Intelligence Guardrails
+
+- **Context Isolation & No PII**: `services/financial_context.py` builds strict `user_id`-scoped `Decimal` context payloads excluding usernames, emails, passwords, tokens, and secrets. Untrusted descriptions/notes are sanitized against prompt injection.
+- **Deterministic Math & Forecasts Before AI**: Balance, savings rate, XIRR/TWR, and deterministic cashflow/budget/goal/net-worth forecasts (`services/financial_insights.py`) are always computed deterministically; LLMs never override calculations, execute DB mutations, fabricate quotes, or issue personalized buy/sell securities instructions (`validate_ai_output` in `services/ai_provider.py`).
 
 ---
 
