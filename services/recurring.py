@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 from models import Transaction, db
 from services.analytics import parse_date_safe
+from services.currency import get_currency_symbol
 
 
 FREQUENCY_ANNUAL_FACTOR = {
@@ -37,8 +38,11 @@ def annualized_amount(amount: float, frequency: str) -> float:
     return round(float(amount or 0.0) * factor, 2)
 
 
-def compute_recurring_overview(payments, today: date | None = None):
+def compute_recurring_overview(
+    payments, today: date | None = None, currency_code: str = "INR"
+):
     """Build upcoming schedule, notifications, subscriptions, and annual totals."""
+    sym = get_currency_symbol(currency_code)
     ref = today or date.today()
     horizon_30 = ref + timedelta(days=30)
 
@@ -67,7 +71,7 @@ def compute_recurring_overview(payments, today: date | None = None):
                     {
                         "severity": "danger",
                         "title": f"{p.title} is overdue by {abs(days_until)} day(s)",
-                        "detail": f"Due {p.next_due_date} · ₹{p.amount:,.2f} ({p.frequency})",
+                        "detail": f"Due {p.next_due_date} · {sym}{p.amount:,.2f} ({p.frequency})",
                     }
                 )
             elif days_until <= 7:
@@ -77,7 +81,7 @@ def compute_recurring_overview(payments, today: date | None = None):
                     {
                         "severity": "warn",
                         "title": f"{p.title} due {when}",
-                        "detail": f"{p.next_due_date} · ₹{p.amount:,.2f} ({p.frequency})",
+                        "detail": f"{p.next_due_date} · {sym}{p.amount:,.2f} ({p.frequency})",
                     }
                 )
             else:

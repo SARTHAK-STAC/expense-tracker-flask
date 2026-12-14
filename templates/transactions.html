@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Transactions · FinPulse{% endblock %}
+{% block title %}Transactions · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -49,7 +49,7 @@
             </div>
 
             <div class="field">
-                <label for="txn-amount">Amount (₹)</label>
+                <label for="txn-amount">Amount ({{ currency_symbol }})</label>
                 <input id="txn-amount" type="number" step="0.01" min="0.01" name="amount" placeholder="0.00" required>
             </div>
 
@@ -150,8 +150,8 @@
             <h2>Search, Filter &amp; Sort</h2>
             <p class="muted">
                 Showing <strong>{{ transactions|length }}</strong> transaction(s) ·
-                Income: <span class="text-green">₹{{ "{:,.2f}".format(filtered_income) }}</span> ·
-                Expense: <span class="text-red">₹{{ "{:,.2f}".format(filtered_expense) }}</span>
+                Income: <span class="text-green">{{ currency_symbol }}{{ "{:,.2f}".format(filtered_income) }}</span> ·
+                Expense: <span class="text-red">{{ currency_symbol }}{{ "{:,.2f}".format(filtered_expense) }}</span>
             </p>
         </div>
         <a href="{{ url_for('transactions_page') }}" class="text-link">Reset Filters</a>
@@ -204,12 +204,12 @@
         </div>
 
         <div class="field">
-            <label for="f-min">Min ₹</label>
+            <label for="f-min">Min {{ currency_symbol }}</label>
             <input id="f-min" type="number" step="0.01" name="min_amount" value="{{ filters.min_amount }}" placeholder="0">
         </div>
 
         <div class="field">
-            <label for="f-max">Max ₹</label>
+            <label for="f-max">Max {{ currency_symbol }}</label>
             <input id="f-max" type="number" step="0.01" name="max_amount" value="{{ filters.max_amount }}" placeholder="Any">
         </div>
 
@@ -272,7 +272,7 @@
                             </span>
                         </td>
                         <td data-label="Amount" class="num {% if txn.type == 'Income' %}text-green{% else %}text-red{% endif %}">
-                            {% if txn.type == 'Income' %}+{% else %}-{% endif %}₹{{ "{:,.2f}".format(txn.amount) }}
+                            {% if txn.type == 'Income' %}+{% else %}-{% endif %}{{ currency_symbol }}{{ "{:,.2f}".format(txn.amount) }}
                         </td>
                         <td data-label="Actions" class="actions-col">
                             <div class="row-actions">

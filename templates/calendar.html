@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Financial Calendar · FinPulse{% endblock %}
+{% block title %}Financial Calendar · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -40,11 +40,11 @@
                 <div class="cal-cell {% if not cell.in_month %}cal-muted{% endif %} {% if cell.is_today %}cal-today{% endif %}">
                     <div class="cal-cell-head">
                         <span class="cal-day-num">{{ cell.day }}</span>
-                        {% if cell.expense > 0 %}<small class="text-red">-₹{{ "{:,.0f}".format(cell.expense) }}</small>{% endif %}
+                        {% if cell.expense > 0 %}<small class="text-red">-{{ currency_symbol }}{{ "{:,.0f}".format(cell.expense) }}</small>{% endif %}
                     </div>
                     <div class="cal-events">
                         {% for ev in cell.events[:3] %}
-                            <div class="cal-ev cal-ev-{{ ev.kind }}" title="{{ ev.title }} (₹{{ '{:,.2f}'.format(ev.amount) }})">
+                            <div class="cal-ev cal-ev-{{ ev.kind }}" title="{{ ev.title }} ({{ currency_symbol }}{{ '{:,.2f}'.format(ev.amount) }})">
                                 <span>{{ ev.title }}</span>
                             </div>
                         {% endfor %}
@@ -75,8 +75,8 @@
             <div class="budget-row-top">
                 <strong>{{ day.weekday }} ({{ day.date }})</strong>
                 <div class="row-actions">
-                    {% if day.income > 0 %}<span class="pill pill-success">+₹{{ "{:,.2f}".format(day.income) }}</span>{% endif %}
-                    {% if day.expense > 0 %}<span class="pill pill-danger">-₹{{ "{:,.2f}".format(day.expense) }}</span>{% endif %}
+                    {% if day.income > 0 %}<span class="pill pill-success">+{{ currency_symbol }}{{ "{:,.2f}".format(day.income) }}</span>{% endif %}
+                    {% if day.expense > 0 %}<span class="pill pill-danger">-{{ currency_symbol }}{{ "{:,.2f}".format(day.expense) }}</span>{% endif %}
                 </div>
             </div>
             <div class="mini-list">
@@ -88,7 +88,7 @@
                         </span>
                         {{ ev.title }}
                     </span>
-                    <strong>₹{{ "{:,.2f}".format(ev.amount) }}</strong>
+                    <strong>{{ currency_symbol }}{{ "{:,.2f}".format(ev.amount) }}</strong>
                 </div>
                 {% endfor %}
             </div>

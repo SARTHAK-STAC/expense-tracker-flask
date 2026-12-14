@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Dashboard · FinPulse{% endblock %}
+{% block title %}Dashboard · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -10,7 +10,7 @@
     <div class="header-actions">
         <a href="{{ url_for('net_worth_page') }}" class="btn btn-secondary">
             <i class="fa-solid fa-landmark"></i>
-            <span>Net Worth: ₹{{ "{:,.0f}".format(nw_overview.net_worth) }}</span>
+            <span>Net Worth: {{ currency_symbol }}{{ "{:,.0f}".format(nw_overview.net_worth) }}</span>
         </a>
         <a href="{{ url_for('reports_page') }}" class="btn btn-secondary">
             <i class="fa-solid fa-file-contract"></i>
@@ -22,6 +22,14 @@
         </a>
     </div>
 </div>
+
+{% if not current_user.onboarding_completed %}
+<section class="flash flash-info">
+    <i class="fa-solid fa-sparkles"></i>
+    <span>Welcome{% if current_user.display_name %}, {{ current_user.display_name }}{% endif %}! Set your currency, timezone, and first goal in onboarding.</span>
+    <a href="{{ url_for('onboarding_page') }}" class="btn btn-primary btn-sm ml-auto">Complete Setup</a>
+</section>
+{% endif %}
 
 {% if recurring_overview.notifications %}
 <section class="alert-banner-stack">
@@ -42,7 +50,7 @@
             <span>Total Balance</span>
             <span class="kpi-icon"><i class="fa-solid fa-wallet"></i></span>
         </div>
-        <div class="kpi-value">₹{{ "{:,.2f}".format(metrics.total_balance) }}</div>
+        <div class="kpi-value">{{ currency_symbol }}{{ "{:,.2f}".format(metrics.total_balance) }}</div>
         <div class="kpi-foot">Net across all recorded transactions</div>
     </article>
 
@@ -51,8 +59,8 @@
             <span>Total Income</span>
             <span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span>
         </div>
-        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(metrics.total_income) }}</div>
-        <div class="kpi-foot">This month: ₹{{ "{:,.2f}".format(metrics.monthly_income) }}</div>
+        <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(metrics.total_income) }}</div>
+        <div class="kpi-foot">This month: {{ currency_symbol }}{{ "{:,.2f}".format(metrics.monthly_income) }}</div>
     </article>
 
     <article class="kpi-card">
@@ -60,9 +68,9 @@
             <span>Total Expenses</span>
             <span class="kpi-icon icon-red"><i class="fa-solid fa-arrow-trend-down"></i></span>
         </div>
-        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(metrics.total_expense) }}</div>
+        <div class="kpi-value text-red">{{ currency_symbol }}{{ "{:,.2f}".format(metrics.total_expense) }}</div>
         <div class="kpi-foot">
-            This month: ₹{{ "{:,.2f}".format(metrics.monthly_expense) }}
+            This month: {{ currency_symbol }}{{ "{:,.2f}".format(metrics.monthly_expense) }}
             <span class="pill {% if metrics.mom_change_pct > 0 %}pill-danger{% else %}pill-success{% endif %}">
                 {% if metrics.mom_change_pct > 0 %}+{% endif %}{{ metrics.mom_change_pct }}% vs last mo
             </span>
@@ -75,7 +83,7 @@
             <span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span>
         </div>
         <div class="kpi-value {% if metrics.monthly_savings >= 0 %}text-green{% else %}text-red{% endif %}">
-            ₹{{ "{:,.2f}".format(metrics.monthly_savings) }}
+            {{ currency_symbol }}{{ "{:,.2f}".format(metrics.monthly_savings) }}
         </div>
         <div class="kpi-foot">
             Savings Rate: <strong>{{ metrics.savings_rate }}%</strong>
@@ -106,7 +114,7 @@
         </div>
 
         <div class="field">
-            <label for="dash-amount">Amount (₹)</label>
+            <label for="dash-amount">Amount ({{ currency_symbol }})</label>
             <input id="dash-amount" type="number" step="0.01" min="0.01" name="amount" placeholder="0.00" required>
         </div>
 
@@ -199,7 +207,7 @@
 
         {% if metrics.budget_status.rows %}
             <div class="summary-strip">
-                <span>₹{{ "{:,.0f}".format(metrics.budget_status.total_actual) }} / ₹{{ "{:,.0f}".format(metrics.budget_status.total_planned) }}</span>
+                <span>{{ currency_symbol }}{{ "{:,.0f}".format(metrics.budget_status.total_actual) }} / {{ currency_symbol }}{{ "{:,.0f}".format(metrics.budget_status.total_planned) }}</span>
                 <strong>{{ metrics.budget_status.overall_pct }}%</strong>
             </div>
             <div class="progress-track lg">
@@ -213,7 +221,7 @@
                         <div class="mini-row">
                             <span>{{ row.category }}</span>
                             <span class="{% if row.status == 'exceeded' %}text-red{% elif row.status == 'warning' %}text-warn{% endif %}">
-                                ₹{{ "{:,.0f}".format(row.spent) }} / ₹{{ "{:,.0f}".format(row.limit) }}
+                                {{ currency_symbol }}{{ "{:,.0f}".format(row.spent) }} / {{ currency_symbol }}{{ "{:,.0f}".format(row.limit) }}
                             </span>
                         </div>
                         <div class="progress-track">
@@ -251,7 +259,7 @@
                         <div class="progress-track">
                             <div class="progress-fill fill-indigo" style="width: {{ goal.bar_pct }}%"></div>
                         </div>
-                        <small class="muted">₹{{ "{:,.0f}".format(goal.saved_amount) }} of ₹{{ "{:,.0f}".format(goal.target_amount) }} · Due {{ goal.target_date }}</small>
+                        <small class="muted">{{ currency_symbol }}{{ "{:,.0f}".format(goal.saved_amount) }} of {{ currency_symbol }}{{ "{:,.0f}".format(goal.target_amount) }} · Due {{ goal.target_date }}</small>
                     </div>
                 {% endfor %}
             </div>
@@ -284,7 +292,7 @@
                     <i class="fa-solid fa-chart-line"></i>
                     <div>
                         <span class="pill pill-indigo">Forecast</span>
-                        <p>Month-end run rate: <strong>₹{{ "{:,.0f}".format(insights.predictions.projected_eom_expense) }}</strong> (Actual MTD: ₹{{ "{:,.0f}".format(insights.predictions.actual_month_to_date) }})</p>
+                        <p>Month-end run rate: <strong>{{ currency_symbol }}{{ "{:,.0f}".format(insights.predictions.projected_eom_expense) }}</strong> (Actual MTD: {{ currency_symbol }}{{ "{:,.0f}".format(insights.predictions.actual_month_to_date) }})</p>
                     </div>
                 </div>
             {% endif %}
@@ -348,7 +356,7 @@
                             </span>
                         </td>
                         <td data-label="Amount" class="num {% if txn.type == 'Income' %}text-green{% else %}text-red{% endif %}">
-                            {% if txn.type == 'Income' %}+{% else %}-{% endif %}₹{{ "{:,.2f}".format(txn.amount) }}
+                            {% if txn.type == 'Income' %}+{% else %}-{% endif %}{{ currency_symbol }}{{ "{:,.2f}".format(txn.amount) }}
                         </td>
                         <td data-label="Actions" class="actions-col">
                             <div class="row-actions">

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Pro Feature · {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="panel narrow-panel">
+    <div class="empty-state">
+        <i class="fa-solid fa-crown"></i>
+        <h1>Pro Entitlement Required</h1>
+        <p class="muted">
+            Access to <strong>{{ feature_code }}</strong> requires an active <strong>Pro</strong> subscription.
+            All core expense tracking, budgeting, goals, calendar, and net worth tools remain available on Free.
+        </p>
+        <div class="row-actions">
+            <a href="{{ url_for('subscription_page') }}" class="btn btn-primary">View Plans</a>
+            <a href="{{ url_for('home') }}" class="btn btn-secondary">Back to Dashboard</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

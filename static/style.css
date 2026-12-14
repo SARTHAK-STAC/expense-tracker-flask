@@ -1464,3 +1464,21 @@ td.actions-col .row-actions {
         display: none;
     }
 }
+
+/* Phase 3A: Accessibility Focus, Plan Highlights & Danger Zone */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.plan-active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.danger-zone {
+    border-color: rgba(239, 68, 68, 0.35);
+}

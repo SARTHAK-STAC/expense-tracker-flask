@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, datetime
 
 from services.analytics import parse_date_safe
+from services.currency import get_currency_symbol
 
 
 def build_financial_calendar(
@@ -12,8 +13,10 @@ def build_financial_calendar(
     budgets,
     goals,
     today: date | None = None,
+    currency_code: str = "INR",
 ):
     """Build a monthly calendar grid with transactions, bills, budgets, and goals."""
+    sym = get_currency_symbol(currency_code)
     ref = today or date.today()
     try:
         year = int(month_str[:4])
@@ -80,7 +83,7 @@ def build_financial_calendar(
                     "kind": "goal",
                     "title": f"Goal Due: {goal.title}",
                     "amount": round(float(goal.target_amount or 0.0), 2),
-                    "meta": f"Saved ₹{float(goal.saved_amount or 0.0):,.0f}",
+                    "meta": f"Saved {sym}{float(goal.saved_amount or 0.0):,.0f}",
                 }
             )
 

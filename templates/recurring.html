@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Recurring Payments · FinPulse{% endblock %}
+{% block title %}Recurring Payments · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -27,12 +27,12 @@
 <section class="kpi-grid">
     <article class="kpi-card">
         <div class="kpi-head"><span>Est. Annual Recurring Spend</span><span class="kpi-icon icon-red"><i class="fa-solid fa-rotate"></i></span></div>
-        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(overview.annual_expense) }}</div>
-        <div class="kpi-foot">~₹{{ "{:,.2f}".format(overview.monthly_equivalent_expense) }} / month equivalent</div>
+        <div class="kpi-value text-red">{{ currency_symbol }}{{ "{:,.2f}".format(overview.annual_expense) }}</div>
+        <div class="kpi-foot">~{{ currency_symbol }}{{ "{:,.2f}".format(overview.monthly_equivalent_expense) }} / month equivalent</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Est. Annual Recurring Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-money-bill-wave"></i></span></div>
-        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(overview.annual_income) }}</div>
+        <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(overview.annual_income) }}</div>
         <div class="kpi-foot">Across active scheduled inflows</div>
     </article>
     <article class="kpi-card">
@@ -65,7 +65,7 @@
 
             <div class="row-2">
                 <div class="field">
-                    <label for="rec-amount">Amount (₹)</label>
+                    <label for="rec-amount">Amount ({{ currency_symbol }})</label>
                     <input id="rec-amount" type="number" step="0.01" min="0.01" name="amount" placeholder="0.00" required>
                 </div>
                 <div class="field">
@@ -131,7 +131,7 @@
             {% for d in detected %}
             <div class="rec-card">
                 <div>
-                    <strong>{{ d.title }} · ₹{{ "{:,.0f}".format(d.avg_amount) }}</strong>
+                    <strong>{{ d.title }} · {{ currency_symbol }}{{ "{:,.0f}".format(d.avg_amount) }}</strong>
                     <p class="muted">{{ d.frequency|title }} · seen {{ d.occurrences }}x ({{ d.category }})</p>
                 </div>
                 <form action="{{ url_for('add_recurring') }}" method="POST">
@@ -176,13 +176,13 @@
                         </span>
                     </div>
                     <strong class="{% if item.type == 'Income' %}text-green{% else %}text-red{% endif %}">
-                        {% if item.type == 'Income' %}+{% else %}-{% endif %}₹{{ "{:,.2f}".format(item.amount) }} / {{ item.frequency }}
+                        {% if item.type == 'Income' %}+{% else %}-{% endif %}{{ currency_symbol }}{{ "{:,.2f}".format(item.amount) }} / {{ item.frequency }}
                     </strong>
                 </div>
 
                 <div class="summary-strip muted">
                     <span>{{ item.category }} · {{ item.payment_method }} · Next due: <strong>{{ item.next_due_date }}</strong>{% if item.last_paid_date %} · Last paid: {{ item.last_paid_date }}{% endif %}</span>
-                    <span>₹{{ "{:,.0f}".format(item.annual_amount) }}/yr</span>
+                    <span>{{ currency_symbol }}{{ "{:,.0f}".format(item.annual_amount) }}/yr</span>
                 </div>
 
                 <div class="row-actions end">

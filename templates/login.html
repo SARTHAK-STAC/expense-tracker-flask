@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sign In · FinPulse{% endblock %}
+{% block title %}Sign In · {{ app_name }}{% endblock %}
 {% block body_class %}auth-body{% endblock %}
 
 {% block auth_content %}
@@ -9,8 +9,8 @@
             <div class="brand">
                 <span class="brand-icon"><i class="fa-solid fa-chart-line"></i></span>
                 <span class="brand-text">
-                    <strong>FinPulse</strong>
-                    <small>Personal Expense Tracker</small>
+                    <strong>{{ app_name }}</strong>
+                    <small>{{ app_tagline }}</small>
                 </span>
             </div>
             <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme">
@@ -19,7 +19,7 @@
         </div>
 
         <h1>Welcome back</h1>
-        <p class="auth-subtitle">Sign in to manage your budgets, analytics, and goals.</p>
+        <p class="auth-subtitle">Sign in with your username or email to access your workspace.</p>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
@@ -36,22 +36,26 @@
 
         <form method="POST" action="{{ url_for('login') }}" class="auth-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="onboarding_flow" value="1">
 
             <div class="field">
-                <label for="username">Username</label>
+                <label for="username">Username or Email</label>
                 <input
                     id="username"
                     type="text"
                     name="username"
                     value="{{ username or '' }}"
-                    placeholder="Enter your username"
+                    placeholder="username or you@example.com"
                     autocomplete="username"
                     required
                 >
             </div>
 
             <div class="field">
-                <label for="password">Password</label>
+                <div class="mini-row">
+                    <label for="password">Password</label>
+                    <a href="{{ url_for('forgot_password') }}" class="text-link">Forgot password?</a>
+                </div>
                 <input
                     id="password"
                     type="password"
@@ -69,7 +73,7 @@
         </form>
 
         <p class="auth-footer">
-            New to FinPulse? <a href="{{ url_for('signup') }}">Create an account</a>
+            New here? <a href="{{ url_for('signup') }}">Create an account</a>
         </p>
     </div>
 </div>

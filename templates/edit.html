@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Edit Transaction · FinPulse{% endblock %}
+{% block title %}Edit Transaction · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -24,7 +24,7 @@
 
         <div class="row-2">
             <div class="field">
-                <label for="edit-amount">Amount (₹)</label>
+                <label for="edit-amount">Amount ({{ currency_symbol }})</label>
                 <input id="edit-amount" type="number" step="0.01" min="0.01" name="amount" value="{{ transaction.amount }}" required>
             </div>
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Financial Reports · FinPulse{% endblock %}
+{% block title %}Financial Reports · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -43,17 +43,17 @@
 <section class="kpi-grid">
     <article class="kpi-card">
         <div class="kpi-head"><span>Period Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-up"></i></span></div>
-        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(report.analytics.period_income) }}</div>
+        <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.period_income) }}</div>
         <div class="kpi-foot">{{ report.analytics.count }} transaction(s)</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Period Expense</span><span class="kpi-icon icon-red"><i class="fa-solid fa-arrow-down"></i></span></div>
-        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(report.analytics.period_expense) }}</div>
-        <div class="kpi-foot">Avg daily: ₹{{ "{:,.2f}".format(report.analytics.avg_daily_spending) }}</div>
+        <div class="kpi-value text-red">{{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.period_expense) }}</div>
+        <div class="kpi-foot">Avg daily: {{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.avg_daily_spending) }}</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Net Savings</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span></div>
-        <div class="kpi-value {% if report.analytics.period_savings >= 0 %}text-green{% else %}text-red{% endif %}">₹{{ "{:,.2f}".format(report.analytics.period_savings) }}</div>
+        <div class="kpi-value {% if report.analytics.period_savings >= 0 %}text-green{% else %}text-red{% endif %}">{{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.period_savings) }}</div>
         <div class="kpi-foot">Savings rate: {{ report.analytics.savings_rate }}%</div>
     </article>
 </section>
@@ -81,11 +81,11 @@
                     {% for row in report.category_comparison %}
                     <tr>
                         <td data-label="Category"><strong>{{ row.category }}</strong></td>
-                        <td data-label="Selected" class="num">₹{{ "{:,.2f}".format(row.current) }}</td>
-                        <td data-label="Previous" class="num">₹{{ "{:,.2f}".format(row.previous) }}</td>
+                        <td data-label="Selected" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.current) }}</td>
+                        <td data-label="Previous" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.previous) }}</td>
                         <td data-label="Change" class="num">
                             <span class="pill {% if row.delta > 0 %}pill-danger{% elif row.delta < 0 %}pill-success{% else %}tag{% endif %}">
-                                {% if row.delta > 0 %}+{% endif %}₹{{ "{:,.2f}".format(row.delta) }}
+                                {% if row.delta > 0 %}+{% endif %}{{ currency_symbol }}{{ "{:,.2f}".format(row.delta) }}
                                 {% if row.delta_pct is not none %}({{ row.delta_pct }}%){% endif %}
                             </span>
                         </td>
@@ -139,9 +139,9 @@
                 {% for y in report.annual_summaries %}
                 <tr>
                     <td data-label="Year"><strong>{{ y.year }}</strong></td>
-                    <td data-label="Total Income" class="num text-green">₹{{ "{:,.2f}".format(y.income) }}</td>
-                    <td data-label="Total Expense" class="num text-red">₹{{ "{:,.2f}".format(y.expense) }}</td>
-                    <td data-label="Net Savings" class="num">₹{{ "{:,.2f}".format(y.savings) }}</td>
+                    <td data-label="Total Income" class="num text-green">{{ currency_symbol }}{{ "{:,.2f}".format(y.income) }}</td>
+                    <td data-label="Total Expense" class="num text-red">{{ currency_symbol }}{{ "{:,.2f}".format(y.expense) }}</td>
+                    <td data-label="Net Savings" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(y.savings) }}</td>
                     <td data-label="Savings Rate" class="num">{{ y.savings_rate }}%</td>
                 </tr>
                 {% endfor %}

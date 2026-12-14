@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Security &amp; Sessions · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Account Protection</span>
+        <h1>Security &amp; Sessions</h1>
+    </div>
+</div>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Change Password</h2>
+                <p class="muted">Updating your password automatically logs out other active sessions</p>
+            </div>
+        </div>
+        <form action="{{ url_for('security_page') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="field">
+                <label for="cur-pw">Current Password</label>
+                <input id="cur-pw" type="password" name="current_password" required>
+            </div>
+            <div class="field">
+                <label for="new-pw">New Password</label>
+                <input id="new-pw" type="password" name="new_password" minlength="4" required>
+            </div>
+            <div class="field">
+                <label for="conf-pw">Confirm New Password</label>
+                <input id="conf-pw" type="password" name="confirm_password" minlength="4" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Update Password</button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Active Sessions ({{ sessions|length }})</h2>
+                <p class="muted">Control signed-in devices</p>
+            </div>
+            <form action="{{ url_for('logout_other_sessions_route') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-secondary btn-sm">Logout Other Devices</button>
+            </form>
+        </div>
+
+        {% if sessions %}
+        <div class="mini-list">
+            {% for s in sessions %}
+            <div class="budget-row">
+                <div class="budget-row-top">
+                    <strong>{{ (s.user_agent or 'Web Session')[:48] }}</strong>
+                    <span class="pill pill-success">Active</span>
+                </div>
+                <small class="muted">IP: {{ s.ip_address or 'local' }} · Created: {{ s.created_at }} · Expires: {{ s.expires_at }}</small>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">Only your current session is active.</p>
+        {% endif %}
+    </article>
+</section>
+
+<section class="panel danger-zone">
+    <div class="panel-header">
+        <div>
+            <h2 class="text-red">Delete Account</h2>
+            <p class="muted">Permanently erase your account, transactions, budgets, goals, recurring schedules, and net worth records. Other users' data is never affected.</p>
+        </div>
+    </div>
+    <form action="{{ url_for('delete_account') }}" method="POST" class="form-grid" onsubmit="return confirm('Permanently delete your account and ALL your financial data?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+            <label for="del-pw">Confirm Password</label>
+            <input id="del-pw" type="password" name="password" required>
+        </div>
+        <div class="field">
+            <label for="del-txt">Type DELETE to confirm</label>
+            <input id="del-txt" type="text" name="confirm_text" placeholder="DELETE" required>
+        </div>
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-danger-outline btn-block">Permanently Delete Account</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

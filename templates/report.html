@@ -21,14 +21,14 @@
 
     <header class="report-header">
         <div>
-            <span class="eyebrow">FinPulse Monthly Statement</span>
+            <span class="eyebrow">{{ app_name }} Monthly Statement</span>
             <h1>{{ month_label }}</h1>
             <p class="muted">Account: {{ username }} · Generated {{ generated_at }}</p>
         </div>
         <div class="report-totals">
-            <div><small>Income</small><strong class="text-green">₹{{ "{:,.2f}".format(analytics.period_income) }}</strong></div>
-            <div><small>Expense</small><strong class="text-red">₹{{ "{:,.2f}".format(analytics.period_expense) }}</strong></div>
-            <div><small>Net Savings</small><strong>₹{{ "{:,.2f}".format(analytics.period_savings) }} ({{ analytics.savings_rate }}%)</strong></div>
+            <div><small>Income</small><strong class="text-green">{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_income) }}</strong></div>
+            <div><small>Expense</small><strong class="text-red">{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_expense) }}</strong></div>
+            <div><small>Net Savings</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_savings) }} ({{ analytics.savings_rate }}%)</strong></div>
         </div>
     </header>
 
@@ -49,9 +49,9 @@
                 {% for row in budget_status.rows %}
                 <tr>
                     <td>{{ row.category }}</td>
-                    <td class="num">₹{{ "{:,.2f}".format(row.limit) }}</td>
-                    <td class="num">₹{{ "{:,.2f}".format(row.spent) }}</td>
-                    <td class="num">₹{{ "{:,.2f}".format(row.remaining) }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.limit) }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.spent) }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.remaining) }}</td>
                     <td class="num">{{ row.pct }}%</td>
                 </tr>
                 {% endfor %}
@@ -82,7 +82,7 @@
                     <td>{{ txn.category }}</td>
                     <td>{{ txn.payment_method or 'Other' }}</td>
                     <td>{{ txn.type }}</td>
-                    <td class="num">₹{{ "{:,.2f}".format(txn.amount) }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(txn.amount) }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

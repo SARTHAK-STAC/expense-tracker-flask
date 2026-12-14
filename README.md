@@ -1,126 +1,132 @@
-# FinPulse — AI-Powered Personal Finance Platform
+# Personal Finance SaaS Platform (Configurable Brand)
 
-A production-grade personal finance web application built with **Flask**, **SQLAlchemy**, **SQLite**, and **Chart.js** — engineered to work seamlessly on both **phones** and **laptops**.
+A multi-tenant personal finance web platform built with **Flask**, **SQLAlchemy**, **SQLite / PostgreSQL**, and **Chart.js** — designed with an Apple-inspired minimalist interface that works seamlessly on both **phones** and **laptops**.
 
----
-
-## Overview
-
-FinPulse delivers a cohesive personal finance and wealth workspace featuring multi-user authentication, transaction management, recurring bills & subscriptions, net worth tracking, a monthly financial calendar, budgets, savings goals, financial intelligence scores & predictions, advanced reporting, and portable CSV/JSON data management.
+Brand identity is fully configurable via `APP_NAME` and `APP_TAGLINE` environment variables (`FinPulse` is used only as a fallback placeholder when unset).
 
 ---
 
-## Features
+## Product Overview
 
-### 1. Premium Fintech UI (Phone & Laptop)
-- **Light & Dark Themes** persisted in browser storage with accessible contrast and tabular numbers.
-- **Responsive Navigation**: Grouped desktop sidebar (`Overview`, `Cashflow`, `Planning`, `Intelligence`), mobile slide-out drawer, mobile bottom navigation bar, and stacked card views for transaction tables on small screens.
-
-### 2. Dashboard & Transaction Management
-- **KPIs**: Total Balance, Total Income, Total Expenses, Monthly Savings, Savings Rate (%), Month-over-Month spending comparison, Net Worth quick chip, and Upcoming Bill alerts.
-- **Full Ledger CRUD**: Income/Expense classification, payment methods (`UPI`, `Debit Card`, `Credit Card`, `Bank Transfer`, `Cash`, `Wallet`, `Other`), custom color-coded categories, search, multi-filter (date range, category, type, payment method, min/max amount), and multi-column sorting.
-
-### 3. Advanced Financial Intelligence
-- **Scores (0–100)** derived from actual ledger, budget, and goal data: Monthly Financial Health Score, Spending Discipline Score, and Savings Performance Score.
-- **Forecasts & Predictions** (clearly labeled separately from historical actuals): Month-end run-rate projection, weighted next-month expense prediction, and per-category spending forecasts.
-- **Smart Detection**: Live auto-categorization (`/api/suggest-category`), unusual spending/surge alerts, recurring expense detection from history, habit analysis, and personalized monthly saving targets.
-- **Optional AI Advisor**: Uses `OPENAI_API_KEY` securely via environment variables when configured.
-
-### 4. Recurring Payments Manager (`/recurring`)
-- Schedule **weekly**, **monthly**, **quarterly**, and **yearly** bills, subscriptions, and recurring income.
-- Upcoming 30-day schedule, overdue/due-soon alerts, estimated annual recurring expenses & income, pause/resume controls, and 1-click tracking of detected recurring history.
-- **Mark as Paid** advances `next_due_date` without creating duplicate transactions automatically (with an explicit duplicate-checked opt-in to log to the ledger).
-
-### 5. Net Worth Dashboard (`/net-worth`)
-- Track **Assets** (`Cash`, `Bank Balance`, `Savings`, `Investments`, `Other Assets`) and **Liabilities** (`Loans`, `Credit Card Liabilities`, `Other Debts`).
-- Calculates `Net Worth = Total Assets - Total Liabilities`, debt-to-asset ratio, and monthly net worth snapshots & trend chart — kept cleanly separate from transaction ledger balances.
-
-### 6. Financial Calendar (`/calendar`)
-- Monthly grid + mobile-friendly daily agenda showing transactions, upcoming recurring bills, budget cycle deadlines, and savings goal target dates with Prev/Today/Next navigation.
-
-### 7. Budgets, Goals & Advanced Reporting
-- **Monthly Budgets** (`/budgets`): Category limits, progress bars, approaching (`>= 80%`) & exceeded (`> 100%`) alerts, Planned vs. Actual chart, and smart budget recommendations.
-- **Financial Goals** (`/goals`): Multi-goal progress tracking, completion %, days remaining, and add/withdraw updates.
-- **Analytics & Reports** (`/analytics`, `/reports`, `/report/monthly`): Custom date ranges, Daily/Weekly/Monthly/Yearly views, category comparisons vs. prior period, annual summaries, savings history, downloadable CSV reports, and printable PDF-ready monthly statements.
-
-### 8. Data Management & Security
-- **Atomic CSV Import**: Validates **all** rows before committing any records to the database.
-- **Full JSON Backup & Restore** (v3): Exports and restores transactions, categories, budgets, goals, recurring schedules, and net worth accounts/snapshots strictly scoped to the authenticated user.
-- **Security**: Salted password hashing (`Werkzeug`), CSRF verification on every `POST`, `HttpOnly` & `SameSite=Lax` session cookies, strict `user_id` ownership isolation, and safe SQLite schema/index migrations.
+- **Target Audience**: Everyday individuals tracking cashflow, budgets, goals, bills, and net worth.
+- **Initial Market**: India (`INR` default), built currency- and timezone-independently (`INR`, `USD`, `EUR`, `GBP`, `AED`, `SGD`, `AUD`, `CAD`, `JPY`).
+- **Business Model**: Freemium (`Free` plan + server-enforced `Pro` entitlement architecture, with Razorpay & Stripe adapter interfaces ready for future billing).
 
 ---
 
-## Tech Stack
+## Architecture
 
-- **Backend**: Python 3.12, Flask 3.1, Flask-SQLAlchemy 3.1, SQLAlchemy 2.0, Werkzeug 3.1
-- **Database**: SQLite (`instance/database.db`, configurable via `DATABASE_URL`)
-- **Frontend**: Jinja2, CSS3 (custom properties, responsive grid, print media rules), Vanilla JS, Chart.js 4, Font Awesome 6
-- **Production Server**: Gunicorn
+- **`app.py`**: Application factory (`create_app`), environment configuration selection (`DevelopmentConfig`, `TestingConfig`, `ProductionConfig`), structured JSON logging, centralized error handlers (`400`, `403`, `404`, `429`, `500`), and `/health` + `/health/db` endpoints.
+- **`config.py`**: Environment-driven configuration, `postgres://` → `postgresql://` URL normalization, connection pooling options for PostgreSQL, HTTPS cookie flags, and production secret validation.
+- **`models.py`**: Multi-tenant SQLAlchemy models (`User`, `UserSession`, `AuthToken`, `Plan`, `Subscription`, `SubscriptionEvent`, `Transaction`, `Category`, `Budget`, `Goal`, `RecurringPayment`, `NetWorthAccount`, `NetWorthSnapshot`) with composite indexes and cross-dialect schema migrations.
+- **`routes.py`**: Authentication & recovery, step-by-step onboarding, dashboard, cashflow/ledger, recurring payments, budgets, goals, financial calendar, net worth, analytics, reports, account/privacy controls, and server-side `@require_entitlement(...)` gating.
+- **`services/`**:
+  - `auth_service.py`: Expiring SHA-256 verification/reset tokens, tracked `UserSession` expiry & revocation, brute-force login lockout, and atomic single-user account deletion.
+  - `mailer.py`: Configurable SMTP mailer with explicit `dev` / `memory` outbox backends (never pretends external email delivery when SMTP credentials are absent).
+  - `subscriptions.py` & `payment_providers.py`: Free/Pro plan entitlements, subscription history, expiration handling, and Razorpay/Stripe adapter interfaces.
+  - `analytics.py`, `smart.py`, `recurring.py`, `net_worth.py`, `calendar_view.py`, `currency.py`, `data_io.py`, `logging_config.py`.
+- **`scripts/migrate_sqlite_to_postgres.py`**: Topological data migration utility from SQLite to PostgreSQL with `--dry-run` support and sequence reset.
 
 ---
 
-## Installation & Running
+## Technology Stack
 
-### 1. Activate environment & install dependencies
-On Windows (PowerShell):
+- **Backend**: Python 3.12, Flask 3.1, Flask-SQLAlchemy 3.1, SQLAlchemy 2.x, Werkzeug 3.1
+- **Database**: SQLite (local development) / PostgreSQL (production)
+- **Frontend**: Jinja2, CSS3 (light & dark themes, responsive sidebar + mobile bottom bar), Vanilla JS, Chart.js 4, Font Awesome 6
+- **Production WSGI**: Gunicorn
+
+---
+
+## Local SQLite Development Setup
+
 ```powershell
 .\venv\Scripts\Activate.ps1
 pip install -r expense-tracker-flask-main\requirements.txt
-```
-
-### 2. Run the application
-```powershell
 python expense-tracker-flask-main\app.py
 ```
+
 - **Laptop**: `http://127.0.0.1:5000`
 - **Phone (same Wi-Fi)**: `http://<your-laptop-local-ip>:5000`
 
-### 3. Run the test suite
-```powershell
-python -m unittest discover -s expense-tracker-flask-main\tests -v
+---
+
+## PostgreSQL Setup & SQLite-to-PostgreSQL Migration
+
+### 1. Install production dependencies
+```bash
+pip install -r expense-tracker-flask-main/requirements-prod.txt
+```
+
+### 2. Configure environment
+```bash
+export APP_ENV=production
+export SECRET_KEY="your-strong-random-secret"
+export DATABASE_URL="postgresql://user:password@host:5432/finance_db"
+```
+
+### 3. Dry-run & Migrate existing SQLite data
+```bash
+# Preview source row counts
+python expense-tracker-flask-main/scripts/migrate_sqlite_to_postgres.py \
+  --sqlite expense-tracker-flask-main/instance/database.db \
+  --postgres "$DATABASE_URL" \
+  --dry-run
+
+# Execute migration (preserves user IDs, ownership, and resets PG sequences)
+python expense-tracker-flask-main/scripts/migrate_sqlite_to_postgres.py \
+  --sqlite expense-tracker-flask-main/instance/database.db \
+  --postgres "$DATABASE_URL"
 ```
 
 ---
 
 ## Environment Variables
 
+Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secrets):
+
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `SECRET_KEY` | Recommended in prod | Auto-generated in `instance/.secret_key` | Flask session signing key |
-| `DATABASE_URL` | No | `sqlite:///database.db` | SQLAlchemy database URI |
-| `PORT` | No | `5000` | Server port |
-| `FLASK_DEBUG` | No | `0` | Set to `1` for local debug mode |
-| `OPENAI_API_KEY` | No | Unset | Optional OpenAI API key for AI Advisor briefs |
-| `OPENAI_MODEL` | No | `gpt-4o-mini` | Model used when `OPENAI_API_KEY` is set |
+| `APP_NAME` | No | `FinPulse` (placeholder) | Configurable product name |
+| `APP_TAGLINE` | No | `Personal Finance Platform` | Configurable subtitle |
+| `APP_ENV` | Prod | `development` | `development`, `testing`, or `production` |
+| `SECRET_KEY` | **Yes (Prod)** | Dev key in `instance/.secret_key` | Session signing key |
+| `DATABASE_URL` | Prod | `sqlite:///database.db` | SQLite or PostgreSQL URI |
+| `SESSION_COOKIE_SECURE` | Prod | `1` in prod / `0` in dev | HTTPS-only cookie flag |
+| `SESSION_LIFETIME_MINUTES` | No | `720` | Session expiration window |
+| `LOGIN_MAX_ATTEMPTS` | No | `5` | Failed attempts before lockout |
+| `LOGIN_LOCKOUT_MINUTES` | No | `15` | Temporary lockout duration |
+| `MAIL_BACKEND` | No | `dev` | `dev`, `memory`, or `smtp` |
+| `MAIL_SERVER` / `MAIL_PORT` | For SMTP | `""` / `587` | SMTP server configuration |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | For SMTP | `""` | SMTP credentials |
+| `OPENAI_API_KEY` | No | `""` | Optional AI advisor key (Pro feature) |
 
 ---
 
-## Project Structure
+## Security & Subscription Architecture
 
-```text
-expense-tracker-flask-main/
-├── app.py                  # Application factory & entrypoint
-├── models.py               # SQLAlchemy models, composite indexes & safe SQLite migrations
-├── routes.py               # Auth, dashboard, ledger, recurring, net worth, calendar, reports & API
-├── services/
-│   ├── analytics.py        # Dashboard KPIs, budgets, goals, analytics & advanced reports
-│   ├── smart.py            # Health/discipline/savings scores, forecasts, anomalies & optional OpenAI
-│   ├── recurring.py        # Recurring schedules, annual totals & duplicate-safe mark-paid
-│   ├── net_worth.py        # Assets/liabilities calculation & monthly snapshots
-│   ├── calendar_view.py    # Monthly financial calendar & daily agenda builder
-│   └── data_io.py          # Atomic CSV import/export & v3 JSON backup/restore
-├── static/
-│   ├── style.css           # Light/dark fintech design system & phone/laptop responsive CSS
-│   └── script.js           # Theme switcher, mobile drawer, smart auto-categorize & charts
-├── templates/              # Base shell, auth, dashboard, ledger, recurring, net worth, calendar, reports
-├── tests/test_app.py       # Automated unit & integration tests
-├── requirements.txt
-└── .env.example
+- **Security**: Salted Werkzeug password hashing, single-use expiring SHA-256 verification/reset tokens, brute-force account lockout (`429`), tracked session expiry & remote session revocation, strict `user_id` isolation on all queries, CSRF validation on all `POST` requests, `HttpOnly`/`SameSite=Lax` cookies, atomic CSV row validation, and redacted structured JSON logs.
+- **Privacy & Data Control**: Downloadable account metadata (`/account/export-profile`), complete personal data archive (`/account/export-data`), retention policy settings, and password + `DELETE` confirmed single-user account deletion (`/account/delete`).
+- **Subscriptions (Freemium)**:
+  - **Free**: Expense/income tracking, basic budgets, savings goals, basic analytics, manual net worth, basic insights, calendar, CSV/JSON portability.
+  - **Pro**: Server-side enforced via `@require_entitlement(...)` on `/insights/ai-summary` (`pro_ai_insights`), `/api/pro/forecasts` (`pro_forecasts`), `/reports/detailed` (`pro_detailed_reports`), and `/wealth/investment-analytics` (`pro_investment_analytics`). Expired subscriptions automatically revert to Free. Live payment collection is not activated in Phase 3A.
+
+---
+
+## Running Tests
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s "expense-tracker-flask-main\tests" -v
 ```
 
 ---
 
-## Known Limitations
+## Deployment Instructions
 
-- Printable PDF statements rely on the browser's native **Print → Save as PDF** engine via `@media print` styling rather than a server-side binary PDF dependency (`weasyprint`/`reportlab`).
-- Net worth valuations are manually maintained and intentionally decoupled from transaction cashflow balances.
+1. Provision a PostgreSQL database and set `APP_ENV=production`, `SECRET_KEY`, and `DATABASE_URL`.
+2. Install production packages: `pip install -r expense-tracker-flask-main/requirements-prod.txt`.
+3. Start with Gunicorn behind HTTPS reverse proxy:
+   ```bash
+   gunicorn --chdir expense-tracker-flask-main app:app --bind 0.0.0.0:8000 --workers 2
+   ```
+4. Configure platform health checks against `GET /health` and `GET /health/db`.

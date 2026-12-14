@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 
 from services.analytics import compute_budget_status, parse_date_safe
+from services.currency import get_currency_symbol
 
 
 EXPENSE_KEYWORD_RULES = {
@@ -258,8 +259,11 @@ def suggest_category(
     return fallback, 0.3, "Default fallback"
 
 
-def detect_unusual_spending(transactions, today: date | None = None):
+def detect_unusual_spending(
+    transactions, today: date | None = None, currency_code: str = "INR"
+):
     """Detect statistical transaction outliers and category spending spikes."""
+    sym = get_currency_symbol(currency_code)
     ref = today or date.today()
     cur_month = ref.strftime("%Y-%m")
 
@@ -300,8 +304,8 @@ def detect_unusual_spending(transactions, today: date | None = None):
                         "kind": "transaction_spike",
                         "title": f"Unusual {cat} expense: {txn.description}",
                         "detail": (
-                            f"₹{amt:,.2f} on {txn.date} is {ratio}x your "
-                            f"{cat} average (₹{mean_val:,.2f})."
+                            f"{sym}{amt:,.2f} on {txn.date} is {ratio}x your "
+                            f"{cat} average ({sym}{mean_val:,.2f})."
                         ),
                         "date": txn.date,
                         "amount": round(amt, 2),
@@ -315,8 +319,8 @@ def detect_unusual_spending(transactions, today: date | None = None):
                     "kind": "transaction_spike",
                     "title": f"High single expense: {txn.description}",
                     "detail": (
-                        f"₹{amt:,.2f} on {txn.date} is {ratio}x your "
-                        f"typical expense median (₹{global_median:,.2f})."
+                        f"{sym}{amt:,.2f} on {txn.date} is {ratio}x your "
+                        f"typical expense median ({sym}{global_median:,.2f})."
                     ),
                     "date": txn.date,
                     "amount": round(amt, 2),
@@ -340,8 +344,8 @@ def detect_unusual_spending(transactions, today: date | None = None):
                         "kind": "category_surge",
                         "title": f"{cat} spending up {pct_up}% this month",
                         "detail": (
-                            f"Spent ₹{cur_amt:,.2f} in {cur_month} vs "
-                            f"₹{hist_avg:,.2f} monthly average."
+                            f"Spent {sym}{cur_amt:,.2f} in {cur_month} vs "
+                            f"{sym}{hist_avg:,.2f} monthly average."
                         ),
                         "date": cur_month,
                         "amount": round(cur_amt, 2),
@@ -423,9 +427,14 @@ def detect_recurring_expenses(transactions, existing_titles=None):
 
 
 def compute_financial_scores(
-    transactions, budgets, goals, today: date | None = None
+    transactions,
+    budgets,
+    goals,
+    today: date | None = None,
+    currency_code: str = "INR",
 ):
     """Compute Monthly Financial Health, Spending Discipline, and Savings Performance scores."""
+    sym = get_currency_symbol(currency_code)
     ref = today or date.today()
     cur_month = ref.strftime("%Y-%m")
 
@@ -488,7 +497,9 @@ def compute_financial_scores(
 
     # 2. Spending Discipline Score (0 - 100)
     budget_status = compute_budget_status(transactions, budgets, cur_month)
-    unusual = detect_unusual_spending(transactions, today=ref)
+    unusual = detect_unusual_spending(
+        transactions, today=ref, currency_code=currency_code
+    )
     cur_month_anomalies = sum(
         1 for a in unusual if str(a.get("date", "")).startswith(cur_month)
     )
@@ -539,7 +550,7 @@ def compute_financial_scores(
         grade = "Needs Attention"
 
     factors = [
-        f"Savings rate this month: {round(savings_rate, 1)}% (Income ₹{month_income:,.0f} vs Expense ₹{month_expense:,.0f}).",
+        f"Savings rate this month: {round(savings_rate, 1)}% (Income {sym}{month_income:,.0f} vs Expense {sym}{month_expense:,.0f}).",
         (
             f"Budget adherence: {len(budget_status['rows']) - len(budget_status['exceeded'])}/{len(budget_status['rows'])} category budgets within limit."
             if budget_status["rows"]
@@ -656,8 +667,14 @@ def compute_expense_predictions(transactions, today: date | None = None):
     }
 
 
-def generate_budget_recommendations(transactions, existing_budgets, target_month: str):
+def generate_budget_recommendations(
+    transactions,
+    existing_budgets,
+    target_month: str,
+    currency_code: str = "INR",
+):
     """Recommend monthly category budgets from prior spending history."""
+    sym = get_currency_symbol(currency_code)
     by_month_cat = defaultdict(lambda: defaultdict(float))
     for txn in transactions:
         if txn.type == "Expense" and txn.date and len(txn.date) >= 7:
@@ -698,12 +715,12 @@ def generate_budget_recommendations(transactions, existing_budgets, target_month
         current_limit = budget_map.get(cat)
 
         if current_limit is None:
-            reason = f"No budget set yet; {len(vals)}-month average is ₹{avg_spend:,.2f}."
+            reason = f"No budget set yet; {len(vals)}-month average is {sym}{avg_spend:,.2f}."
         elif current_limit < avg_spend * 0.9:
-            reason = f"Current limit (₹{current_limit:,.2f}) is below your ₹{avg_spend:,.2f} average."
+            reason = f"Current limit ({sym}{current_limit:,.2f}) is below your {sym}{avg_spend:,.2f} average."
         elif current_limit > avg_spend * 1.4:
             suggested = round(math.ceil((avg_spend * 1.1) / step) * step, 2)
-            reason = f"You usually spend ₹{avg_spend:,.2f}; tightening frees ₹{current_limit - suggested:,.2f}."
+            reason = f"You usually spend {sym}{avg_spend:,.2f}; tightening frees {sym}{current_limit - suggested:,.2f}."
         else:
             continue
 
@@ -729,8 +746,10 @@ def generate_spending_insights(
     goals,
     existing_recurring_titles=None,
     today: date | None = None,
+    currency_code: str = "INR",
 ):
     """Build monthly summary, scores, predictions, habit analysis, and suggestions."""
+    sym = get_currency_symbol(currency_code)
     ref = today or date.today()
     cur_month = ref.strftime("%Y-%m")
 
@@ -796,11 +815,11 @@ def generate_spending_insights(
         avg_wkdy = weekday_spend / len(weekday_days)
         if avg_wknd > avg_wkdy * 1.15:
             patterns.append(
-                f"Weekend spending averages ₹{avg_wknd:,.2f}/day vs ₹{avg_wkdy:,.2f}/day on weekdays."
+                f"Weekend spending averages {sym}{avg_wknd:,.2f}/day vs {sym}{avg_wkdy:,.2f}/day on weekdays."
             )
         elif avg_wkdy > avg_wknd * 1.15:
             patterns.append(
-                f"Weekday spending averages ₹{avg_wkdy:,.2f}/day vs ₹{avg_wknd:,.2f}/day on weekends."
+                f"Weekday spending averages {sym}{avg_wkdy:,.2f}/day vs {sym}{avg_wknd:,.2f}/day on weekends."
             )
 
     recurring_freq = [
@@ -811,7 +830,7 @@ def generate_spending_insights(
     if recurring_freq:
         top_desc, cnt, total_amt = recurring_freq[0]
         patterns.append(
-            f"Most frequent expense: '{top_desc.title()}' ({cnt} times, ₹{total_amt:,.2f} total)."
+            f"Most frequent expense: '{top_desc.title()}' ({cnt} times, {sym}{total_amt:,.2f} total)."
         )
 
     if method_counts:
@@ -822,12 +841,12 @@ def generate_spending_insights(
 
     if small_txns_count >= 3:
         patterns.append(
-            f"Micro-purchases (<= ₹300): {small_txns_count} transactions totaling ₹{small_txns_total:,.2f}."
+            f"Micro-purchases (<= {sym}300): {small_txns_count} transactions totaling {sym}{small_txns_total:,.2f}."
         )
 
     if top_cat:
         patterns.append(
-            f"Top category this month is {top_cat['name']} at ₹{top_cat['amount']:,.2f} ({top_cat['share_pct']}% of monthly spend)."
+            f"Top category this month is {top_cat['name']} at {sym}{top_cat['amount']:,.2f} ({top_cat['share_pct']}% of monthly spend)."
         )
 
     suggestions = []
@@ -836,19 +855,19 @@ def generate_spending_insights(
         gap = round(personalized_saving_target - cur_savings, 2)
         if gap > 0:
             suggestions.append(
-                f"Personalized monthly saving target: ₹{personalized_saving_target:,.2f} (20% of income). "
-                f"Saving ₹{gap:,.2f} more meets this target."
+                f"Personalized monthly saving target: {sym}{personalized_saving_target:,.2f} (20% of income). "
+                f"Saving {sym}{gap:,.2f} more meets this target."
             )
     elif cur_income > 0 and cur_rate >= 20:
         suggestions.append(
-            f"You exceeded your 20% monthly saving target (₹{personalized_saving_target:,.2f}) "
-            f"with ₹{cur_savings:,.2f} saved ({cur_rate}%)."
+            f"You exceeded your 20% monthly saving target ({sym}{personalized_saving_target:,.2f}) "
+            f"with {sym}{cur_savings:,.2f} saved ({cur_rate}%)."
         )
 
     if top_cat and top_cat["amount"] > 0:
         trim_15 = round(top_cat["amount"] * 0.15, 2)
         suggestions.append(
-            f"Trimming {top_cat['name']} by 15% would save roughly ₹{trim_15:,.2f} per month."
+            f"Trimming {top_cat['name']} by 15% would save roughly {sym}{trim_15:,.2f} per month."
         )
 
     for goal in goals:
@@ -858,7 +877,7 @@ def generate_spending_insights(
             months_left = max((target_dt - ref).days / 30.0, 1.0)
             per_month = round(rem / months_left, 2)
             suggestions.append(
-                f"Goal '{goal.title}': set aside ~₹{per_month:,.2f}/month to hit ₹{goal.target_amount:,.2f} by {goal.target_date}."
+                f"Goal '{goal.title}': set aside ~{sym}{per_month:,.2f}/month to hit {sym}{goal.target_amount:,.2f} by {goal.target_date}."
             )
 
     if not suggestions:
@@ -866,9 +885,15 @@ def generate_spending_insights(
             "Add at least a few income and expense transactions to unlock personalized saving targets."
         )
 
-    unusual = detect_unusual_spending(transactions, today=ref)
-    budget_recs = generate_budget_recommendations(transactions, budgets, cur_month)
-    scores = compute_financial_scores(transactions, budgets, goals, today=ref)
+    unusual = detect_unusual_spending(
+        transactions, today=ref, currency_code=currency_code
+    )
+    budget_recs = generate_budget_recommendations(
+        transactions, budgets, cur_month, currency_code=currency_code
+    )
+    scores = compute_financial_scores(
+        transactions, budgets, goals, today=ref, currency_code=currency_code
+    )
     predictions = compute_expense_predictions(transactions, today=ref)
     recurring_candidates = detect_recurring_expenses(
         transactions, existing_titles=existing_recurring_titles
@@ -893,8 +918,9 @@ def generate_spending_insights(
     }
 
 
-def fetch_ai_advisor_summary(insights: dict):
+def fetch_ai_advisor_summary(insights: dict, currency_code: str = "INR"):
     """Optionally call OpenAI Chat Completions if OPENAI_API_KEY is configured."""
+    sym = get_currency_symbol(currency_code)
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not api_key:
         return None, "OPENAI_API_KEY is not configured in the environment."
@@ -928,7 +954,7 @@ def fetch_ai_advisor_summary(insights: dict):
                     "role": "system",
                     "content": (
                         "You are a concise, practical personal finance advisor. "
-                        "Use Indian Rupee (₹) formatting and base advice strictly on the JSON metrics provided. "
+                        f"Use {currency_code} ({sym}) formatting and base advice strictly on the JSON metrics provided. "
                         "Distinguish actual figures from forecasts. Return 3 short bullet points."
                     ),
                 },

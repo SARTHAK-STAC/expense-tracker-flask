@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Smart Insights &amp; Data · FinPulse{% endblock %}
+{% block title %}Smart Insights &amp; Data · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -38,7 +38,7 @@
         <div class="kpi-head"><span>Savings Performance Score</span><span class="kpi-icon icon-green"><i class="fa-solid fa-piggy-bank"></i></span></div>
         <div class="kpi-value text-green">{{ insights.scores.savings_score }} / 100</div>
         <div class="progress-track"><div class="progress-fill fill-ok" style="width: {{ insights.scores.savings_score }}%"></div></div>
-        <div class="kpi-foot">Target: ₹{{ "{:,.2f}".format(insights.personalized_saving_target) }} / mo (20% benchmark)</div>
+        <div class="kpi-foot">Target: {{ currency_symbol }}{{ "{:,.2f}".format(insights.personalized_saving_target) }} / mo (20% benchmark)</div>
     </article>
 </section>
 
@@ -53,9 +53,9 @@
         </div>
 
         <div class="stats-inline">
-            <div><small class="muted">Income</small><strong class="text-green">₹{{ "{:,.2f}".format(insights.monthly_income) }}</strong></div>
-            <div><small class="muted">Expense</small><strong class="text-red">₹{{ "{:,.2f}".format(insights.monthly_expense) }}</strong></div>
-            <div><small class="muted">Savings</small><strong>₹{{ "{:,.2f}".format(insights.monthly_savings) }} ({{ insights.savings_rate }}%)</strong></div>
+            <div><small class="muted">Income</small><strong class="text-green">{{ currency_symbol }}{{ "{:,.2f}".format(insights.monthly_income) }}</strong></div>
+            <div><small class="muted">Expense</small><strong class="text-red">{{ currency_symbol }}{{ "{:,.2f}".format(insights.monthly_expense) }}</strong></div>
+            <div><small class="muted">Savings</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(insights.monthly_savings) }} ({{ insights.savings_rate }}%)</strong></div>
         </div>
 
         <div class="divider"></div>
@@ -91,9 +91,9 @@
 
         {% if insights.predictions.has_predictions %}
             <div class="stats-inline">
-                <div><small class="muted">Actual MTD</small><strong>₹{{ "{:,.2f}".format(insights.predictions.actual_month_to_date) }}</strong></div>
-                <div><small class="muted">Projected EOM</small><strong class="text-warn">₹{{ "{:,.2f}".format(insights.predictions.projected_eom_expense) }}</strong></div>
-                <div><small class="muted">Next Month Forecast</small><strong>₹{{ "{:,.2f}".format(insights.predictions.predicted_next_month_expense) }}</strong></div>
+                <div><small class="muted">Actual MTD</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(insights.predictions.actual_month_to_date) }}</strong></div>
+                <div><small class="muted">Projected EOM</small><strong class="text-warn">{{ currency_symbol }}{{ "{:,.2f}".format(insights.predictions.projected_eom_expense) }}</strong></div>
+                <div><small class="muted">Next Month Forecast</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(insights.predictions.predicted_next_month_expense) }}</strong></div>
             </div>
             <p class="muted">{{ insights.predictions.note }} Overall trend: <strong>{{ insights.predictions.trend_direction|title }}</strong>.</p>
 
@@ -112,9 +112,9 @@
                         {% for cf in insights.predictions.category_forecasts %}
                         <tr>
                             <td data-label="Category"><strong>{{ cf.category }}</strong></td>
-                            <td data-label="Actual (This Mo)" class="num">₹{{ "{:,.2f}".format(cf.actual_this_month) }}</td>
-                            <td data-label="Hist. Avg" class="num">₹{{ "{:,.2f}".format(cf.historical_avg) }}</td>
-                            <td data-label="Next Mo Forecast" class="num"><strong>₹{{ "{:,.2f}".format(cf.predicted_next_month) }}</strong></td>
+                            <td data-label="Actual (This Mo)" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(cf.actual_this_month) }}</td>
+                            <td data-label="Hist. Avg" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(cf.historical_avg) }}</td>
+                            <td data-label="Next Mo Forecast" class="num"><strong>{{ currency_symbol }}{{ "{:,.2f}".format(cf.predicted_next_month) }}</strong></td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -166,7 +166,7 @@
             {% for d in insights.recurring_candidates %}
                 <div class="rec-card">
                     <div>
-                        <strong>{{ d.title }} · ₹{{ "{:,.2f}".format(d.avg_amount) }}</strong>
+                        <strong>{{ d.title }} · {{ currency_symbol }}{{ "{:,.2f}".format(d.avg_amount) }}</strong>
                         <p class="muted">{{ d.frequency|title }} · seen {{ d.occurrences }}x ({{ d.category }})</p>
                     </div>
                     <a href="{{ url_for('recurring_page') }}" class="btn btn-secondary btn-sm">Review</a>
@@ -199,7 +199,7 @@
             </div>
         {% endif %}
 
-        {% if insights.ai_configured %}
+        {% if insights.ai_configured and entitlements and entitlements.is_pro %}
             <form action="{{ url_for('generate_ai_summary') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-primary">
@@ -207,6 +207,11 @@
                     <span>Generate AI Advisor Brief</span>
                 </button>
             </form>
+        {% elif not (entitlements and entitlements.is_pro) %}
+            <a href="{{ url_for('subscription_page') }}" class="btn btn-secondary btn-sm">
+                <i class="fa-solid fa-crown"></i>
+                <span>AI Advisor requires Pro Plan</span>
+            </a>
         {% endif %}
     </article>
 </section>

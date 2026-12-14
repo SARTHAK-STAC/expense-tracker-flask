@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Analytics · FinPulse{% endblock %}
+{% block title %}Analytics · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -47,17 +47,17 @@
 <section class="kpi-grid">
     <article class="kpi-card">
         <div class="kpi-head"><span>Period Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-up"></i></span></div>
-        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(analytics.period_income) }}</div>
+        <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_income) }}</div>
         <div class="kpi-foot">{{ analytics.count }} transaction(s) in range</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Period Expense</span><span class="kpi-icon icon-red"><i class="fa-solid fa-arrow-down"></i></span></div>
-        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(analytics.period_expense) }}</div>
-        <div class="kpi-foot">Avg daily: ₹{{ "{:,.2f}".format(analytics.avg_daily_spending) }}</div>
+        <div class="kpi-value text-red">{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_expense) }}</div>
+        <div class="kpi-foot">Avg daily: {{ currency_symbol }}{{ "{:,.2f}".format(analytics.avg_daily_spending) }}</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Net Savings</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span></div>
-        <div class="kpi-value {% if analytics.period_savings >= 0 %}text-green{% else %}text-red{% endif %}">₹{{ "{:,.2f}".format(analytics.period_savings) }}</div>
+        <div class="kpi-value {% if analytics.period_savings >= 0 %}text-green{% else %}text-red{% endif %}">{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_savings) }}</div>
         <div class="kpi-foot">Savings rate: {{ analytics.savings_rate }}%</div>
     </article>
     <article class="kpi-card">
@@ -67,7 +67,7 @@
         </div>
         <div class="kpi-foot">
             {% if analytics.highest_category %}
-                ₹{{ "{:,.2f}".format(analytics.highest_category.amount) }} ({{ analytics.highest_category.share_pct }}%)
+                {{ currency_symbol }}{{ "{:,.2f}".format(analytics.highest_category.amount) }} ({{ analytics.highest_category.share_pct }}%)
             {% else %}
                 No expenses in period
             {% endif %}
@@ -146,7 +146,7 @@
                     {% for row in analytics.category_breakdown %}
                     <tr>
                         <td data-label="Category"><strong>{{ row.category }}</strong></td>
-                        <td data-label="Amount" class="num">₹{{ "{:,.2f}".format(row.amount) }}</td>
+                        <td data-label="Amount" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.amount) }}</td>
                         <td data-label="Share" class="num">{{ row.share_pct }}%</td>
                     </tr>
                     {% endfor %}
@@ -174,9 +174,9 @@
                     {% for m in analytics.monthly_comparison %}
                     <tr>
                         <td data-label="Month"><strong>{{ m.label }}</strong></td>
-                        <td data-label="Income" class="num text-green">₹{{ "{:,.2f}".format(m.income) }}</td>
-                        <td data-label="Expense" class="num text-red">₹{{ "{:,.2f}".format(m.expense) }}</td>
-                        <td data-label="Savings" class="num">₹{{ "{:,.2f}".format(m.savings) }}</td>
+                        <td data-label="Income" class="num text-green">{{ currency_symbol }}{{ "{:,.2f}".format(m.income) }}</td>
+                        <td data-label="Expense" class="num text-red">{{ currency_symbol }}{{ "{:,.2f}".format(m.expense) }}</td>
+                        <td data-label="Savings" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(m.savings) }}</td>
                         <td data-label="MoM Spend" class="num">
                             {% if m.delta_pct is not none %}
                                 <span class="pill {% if m.delta_pct > 0 %}pill-danger{% else %}pill-success{% endif %}">

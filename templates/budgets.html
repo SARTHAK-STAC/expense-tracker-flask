@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Budgets · FinPulse{% endblock %}
+{% block title %}Budgets · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -19,7 +19,7 @@
     {% for item in budget_status.exceeded %}
         <div class="flash flash-error">
             <i class="fa-solid fa-circle-exclamation"></i>
-            <span><strong>{{ item.category }}</strong> exceeded budget ({{ item.pct }}%): ₹{{ "{:,.2f}".format(item.spent) }} / ₹{{ "{:,.2f}".format(item.limit) }}</span>
+            <span><strong>{{ item.category }}</strong> exceeded budget ({{ item.pct }}%): {{ currency_symbol }}{{ "{:,.2f}".format(item.spent) }} / {{ currency_symbol }}{{ "{:,.2f}".format(item.limit) }}</span>
         </div>
     {% endfor %}
     {% for item in budget_status.warnings %}
@@ -38,7 +38,7 @@
             <span>Planned Budget</span>
             <span class="kpi-icon icon-indigo"><i class="fa-solid fa-bullseye"></i></span>
         </div>
-        <div class="kpi-value">₹{{ "{:,.2f}".format(budget_status.total_planned) }}</div>
+        <div class="kpi-value">{{ currency_symbol }}{{ "{:,.2f}".format(budget_status.total_planned) }}</div>
         <div class="kpi-foot">For {{ month }}</div>
     </article>
 
@@ -47,7 +47,7 @@
             <span>Actual Spent (Budgeted)</span>
             <span class="kpi-icon icon-red"><i class="fa-solid fa-receipt"></i></span>
         </div>
-        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(budget_status.total_actual) }}</div>
+        <div class="kpi-value text-red">{{ currency_symbol }}{{ "{:,.2f}".format(budget_status.total_actual) }}</div>
         <div class="kpi-foot">{{ budget_status.overall_pct }}% utilized</div>
     </article>
 
@@ -57,7 +57,7 @@
             <span class="kpi-icon icon-green"><i class="fa-solid fa-shield-halved"></i></span>
         </div>
         <div class="kpi-value {% if budget_status.total_remaining >= 0 %}text-green{% else %}text-red{% endif %}">
-            ₹{{ "{:,.2f}".format(budget_status.total_remaining) }}
+            {{ currency_symbol }}{{ "{:,.2f}".format(budget_status.total_remaining) }}
         </div>
         <div class="kpi-foot">Across {{ budget_status.rows|length }} budgeted categories</div>
     </article>
@@ -85,7 +85,7 @@
             </div>
 
             <div class="field">
-                <label for="b-limit">Monthly Limit (₹)</label>
+                <label for="b-limit">Monthly Limit ({{ currency_symbol }})</label>
                 <input id="b-limit" type="number" step="0.01" min="1" name="limit_amount" placeholder="e.g., 5000" required>
             </div>
 
@@ -102,7 +102,7 @@
             {% for rec in recommendations %}
                 <div class="rec-card">
                     <div>
-                        <strong>{{ rec.category }} · ₹{{ "{:,.0f}".format(rec.recommended_limit) }}</strong>
+                        <strong>{{ rec.category }} · {{ currency_symbol }}{{ "{:,.0f}".format(rec.recommended_limit) }}</strong>
                         <p class="muted">{{ rec.reason }}</p>
                     </div>
                     <form action="{{ url_for('save_budget') }}" method="POST">
@@ -142,7 +142,7 @@
                             </span>
                         </div>
                         <div class="budget-row-nums">
-                            <span>₹{{ "{:,.2f}".format(row.spent) }} / ₹{{ "{:,.2f}".format(row.limit) }}</span>
+                            <span>{{ currency_symbol }}{{ "{:,.2f}".format(row.spent) }} / {{ currency_symbol }}{{ "{:,.2f}".format(row.limit) }}</span>
                             <form action="{{ url_for('delete_budget', id=row.id) }}" method="POST" onsubmit="return confirm('Remove {{ row.category }} budget?');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="icon-btn danger-ghost" aria-label="Delete budget">
@@ -157,9 +157,9 @@
                     </div>
                     <small class="muted">
                         {% if row.remaining >= 0 %}
-                            Remaining: ₹{{ "{:,.2f}".format(row.remaining) }}
+                            Remaining: {{ currency_symbol }}{{ "{:,.2f}".format(row.remaining) }}
                         {% else %}
-                            Over budget by ₹{{ "{:,.2f}".format(-row.remaining) }}
+                            Over budget by {{ currency_symbol }}{{ "{:,.2f}".format(-row.remaining) }}
                         {% endif %}
                     </small>
                 </div>
@@ -177,7 +177,7 @@
             <h3>Unbudgeted Spending in {{ month }}</h3>
             <div class="chip-list">
                 {% for item in budget_status.unbudgeted %}
-                    <span class="chip">{{ item.category }}: ₹{{ "{:,.2f}".format(item.spent) }}</span>
+                    <span class="chip">{{ item.category }}: {{ currency_symbol }}{{ "{:,.2f}".format(item.spent) }}</span>
                 {% endfor %}
             </div>
         {% endif %}

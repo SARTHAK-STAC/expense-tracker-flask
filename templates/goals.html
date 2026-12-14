@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Financial Goals · FinPulse{% endblock %}
+{% block title %}Financial Goals · {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -12,12 +12,12 @@
 <section class="kpi-grid">
     <article class="kpi-card">
         <div class="kpi-head"><span>Total Target</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-flag-checkered"></i></span></div>
-        <div class="kpi-value">₹{{ "{:,.2f}".format(goals_summary.total_target) }}</div>
+        <div class="kpi-value">{{ currency_symbol }}{{ "{:,.2f}".format(goals_summary.total_target) }}</div>
         <div class="kpi-foot">{{ goals_summary.goals|length }} active goal(s)</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Total Saved</span><span class="kpi-icon icon-green"><i class="fa-solid fa-piggy-bank"></i></span></div>
-        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(goals_summary.total_saved) }}</div>
+        <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(goals_summary.total_saved) }}</div>
         <div class="kpi-foot">{{ goals_summary.overall_pct }}% overall completion</div>
     </article>
 </section>
@@ -40,11 +40,11 @@
 
             <div class="row-2">
                 <div class="field">
-                    <label for="g-target">Target Amount (₹)</label>
+                    <label for="g-target">Target Amount ({{ currency_symbol }})</label>
                     <input id="g-target" type="number" step="0.01" min="1" name="target_amount" placeholder="50000" required>
                 </div>
                 <div class="field">
-                    <label for="g-saved">Already Saved (₹)</label>
+                    <label for="g-saved">Already Saved ({{ currency_symbol }})</label>
                     <input id="g-saved" type="number" step="0.01" min="0" name="saved_amount" value="0">
                 </div>
             </div>
@@ -91,7 +91,7 @@
                 </div>
 
                 <div class="summary-strip">
-                    <span>₹{{ "{:,.2f}".format(goal.saved_amount) }} / ₹{{ "{:,.2f}".format(goal.target_amount) }}</span>
+                    <span>{{ currency_symbol }}{{ "{:,.2f}".format(goal.saved_amount) }} / {{ currency_symbol }}{{ "{:,.2f}".format(goal.target_amount) }}</span>
                     <strong>{{ goal.pct }}%</strong>
                 </div>
 
@@ -101,12 +101,12 @@
                 </div>
 
                 <small class="muted">
-                    Remaining: ₹{{ "{:,.2f}".format(goal.remaining) }} · Target: {{ goal.target_date }}
+                    Remaining: {{ currency_symbol }}{{ "{:,.2f}".format(goal.remaining) }} · Target: {{ goal.target_date }}
                 </small>
 
                 <form action="{{ url_for('contribute_goal', id=goal.id) }}" method="POST" class="goal-contrib-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <input type="number" step="0.01" min="0.01" name="amount" placeholder="Amount ₹" required>
+                    <input type="number" step="0.01" min="0.01" name="amount" placeholder="Amount {{ currency_symbol }}" required>
                     <button type="submit" name="action" value="add" class="btn btn-primary btn-sm">+ Add</button>
                     <button type="submit" name="action" value="withdraw" class="btn btn-secondary btn-sm">- Withdraw</button>
                 </form>

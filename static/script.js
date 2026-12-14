@@ -128,7 +128,8 @@
                         callbacks: {
                             label: function (ctx) {
                                 var val = Number(ctx.raw || 0);
-                                return ctx.dataset.label + ": ₹" + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                var sym = window.APP_CURRENCY_SYMBOL || "₹";
+                                return ctx.dataset.label + ": " + sym + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                             }
                         }
                     }
@@ -141,7 +142,7 @@
                     y: {
                         ticks: {
                             color: palette.text,
-                            callback: function (v) { return "₹" + Number(v).toLocaleString("en-IN"); }
+                            callback: function (v) { return (window.APP_CURRENCY_SYMBOL || "₹") + Number(v).toLocaleString("en-IN"); }
                         },
                         grid: { color: palette.grid }
                     }
@@ -165,7 +166,8 @@
                         callbacks: {
                             label: function (ctx) {
                                 var val = Number(ctx.raw || 0);
-                                return ctx.label + ": ₹" + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                var sym = window.APP_CURRENCY_SYMBOL || "₹";
+                                return ctx.label + ": " + sym + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                             }
                         }
                     }

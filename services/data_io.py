@@ -196,6 +196,46 @@ def import_transactions_csv(
     return staged, [], skipped
 
 
+def export_account_profile_json(user, entitlements: dict, subscription_events=None) -> dict:
+    """Export non-sensitive account, preference, and subscription metadata."""
+    return {
+        "exported_at": datetime.now().isoformat(timespec="seconds"),
+        "account": {
+            "username": user.username,
+            "display_name": user.display_name,
+            "email": user.email,
+            "email_verified": bool(user.email_verified),
+            "country": user.country,
+            "currency": user.currency,
+            "timezone": user.timezone,
+            "monthly_income_target": float(user.monthly_income_target or 0.0),
+            "onboarding_completed": bool(user.onboarding_completed),
+            "privacy_analytics_opt_in": bool(user.privacy_analytics_opt_in),
+            "data_retention_days": int(user.data_retention_days or 0),
+            "created_at": user.created_at,
+            "last_login_at": user.last_login_at,
+        },
+        "subscription": {
+            "plan": entitlements.get("plan_code"),
+            "status": entitlements.get("status"),
+            "started_at": entitlements.get("started_at"),
+            "ends_at": entitlements.get("ends_at"),
+            "provider": entitlements.get("provider"),
+        },
+        "subscription_history": [
+            {
+                "from_plan": ev.from_plan,
+                "to_plan": ev.to_plan,
+                "event_type": ev.event_type,
+                "provider": ev.provider,
+                "notes": ev.notes,
+                "created_at": ev.created_at,
+            }
+            for ev in (subscription_events or [])
+        ],
+    }
+
+
 def export_user_backup_json(
     user,
     transactions,
