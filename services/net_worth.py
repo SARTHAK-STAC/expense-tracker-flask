@@ -15,52 +15,33 @@ from services.wealth import ZERO, compute_wealth_dashboard, q_money, q_pct, to_d
 def _compute_tracked_portfolios_summary(
     user_id: int | None, user_currency: str = "INR"
 ) -> dict:
-    """Compute authoritative valuations from Investment Ledger (single source of truth)."""
+    """Compute authoritative valuations from Investment Ledger in a single batched pass."""
     if not user_id:
         return {
             "portfolios": [],
             "tracked_investments": ZERO,
             "tracked_cash": ZERO,
+            "fx_disclaimer": None,
         }
 
-    portfolios = (
-        Portfolio.query.filter_by(user_id=user_id).order_by(Portfolio.name.asc()).all()
-    )
-    if not portfolios:
+    dash = compute_wealth_dashboard(user_id, user_currency=user_currency)
+    rows = dash["portfolio_summaries"]
+    if not rows:
         return {
             "portfolios": [],
             "tracked_investments": ZERO,
             "tracked_cash": ZERO,
+            "fx_disclaimer": None,
         }
 
-    rows = []
-    total_inv = ZERO
-    total_cash = ZERO
-    for port in portfolios:
-        dash = compute_wealth_dashboard(
-            user_id, portfolio_id=port.id, user_currency=user_currency
-        )
-        inv_val = dash["total_portfolio_value"]
-        cash_val = max(ZERO, dash["portfolio_cash_balance"])
-        total_inv += inv_val
-        total_cash += cash_val
-        rows.append(
-            {
-                "id": port.id,
-                "name": port.name,
-                "currency": port.base_currency,
-                "investments_value": float(inv_val),
-                "cash_balance": float(cash_val),
-                "total_value": float(q_money(inv_val + cash_val)),
-                "unpriced_count": dash["unpriced_count"],
-                "stale_count": dash["stale_count"],
-            }
-        )
-
+    total_cash = sum(
+        (to_decimal(r["cash_balance"]) for r in rows), ZERO
+    )
     return {
         "portfolios": rows,
-        "tracked_investments": q_money(total_inv),
+        "tracked_investments": q_money(dash["total_portfolio_value"]),
         "tracked_cash": q_money(total_cash),
+        "fx_disclaimer": dash.get("fx_disclaimer"),
     }
 
 
@@ -188,6 +169,7 @@ def compute_net_worth_overview(
             manual_investments > ZERO and tracked_investments > ZERO
         ),
         "reconciliation_issues": reconciliation_issues,
+        "fx_disclaimer": tracked.get("fx_disclaimer"),
         "total_liabilities": float(total_liabilities),
         "net_worth": float(net_worth),
         "debt_ratio": debt_ratio,

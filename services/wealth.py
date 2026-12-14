@@ -236,12 +236,25 @@ def compute_twr(valuations: list[AssetValuation], external_txns: list[Investment
     if len(valuations) < 2:
         return None
 
-    # Aggregate portfolio valuation by date
-    val_by_date = defaultdict(Decimal)
+    # Aggregate valuation by date, preferring whole-portfolio snapshots (asset_id is None)
+    # over summed per-asset snapshots on the same date to prevent double counting.
+    port_val_by_date = defaultdict(Decimal)
+    asset_val_by_date = defaultdict(Decimal)
     for v in valuations:
         dt = parse_date_safe(v.valuation_date)
-        if dt:
-            val_by_date[dt] += to_decimal(v.market_value)
+        if not dt:
+            continue
+        if v.asset_id is None:
+            port_val_by_date[dt] += to_decimal(v.market_value)
+        else:
+            asset_val_by_date[dt] += to_decimal(v.market_value)
+
+    val_by_date = {}
+    for dt in set(port_val_by_date.keys()) | set(asset_val_by_date.keys()):
+        if dt in port_val_by_date:
+            val_by_date[dt] = port_val_by_date[dt]
+        else:
+            val_by_date[dt] = asset_val_by_date[dt]
 
     sorted_dates = sorted(val_by_date.keys())
     if len(sorted_dates) < 2:
@@ -549,6 +562,7 @@ def compute_holding_position(
     cost_basis_method: str = "FIFO",
     market_service: MarketDataService | None = None,
     as_of_date: date | None = None,
+    voided_txn_ids: set[int] | None = None,
 ) -> dict:
     """Compute FIFO/WAC lots, corporate actions, realized/unrealized P&L, and income."""
     ref_dt = as_of_date or date.today()
@@ -653,8 +667,11 @@ def compute_holding_position(
             if dt:
                 xirr_flows.append((dt, -(charges + p)))
 
-    # Add dedicated InvestmentIncome rows not linked to a txn
+    # Add dedicated InvestmentIncome rows not linked to a voided txn
+    voided_set = voided_txn_ids or set()
     for inc in (income_rows or []):
+        if inc.txn_id is not None and inc.txn_id in voided_set:
+            continue
         tds_total += to_decimal(inc.tds_amount)
         if inc.txn_id is None:
             net_amt = to_decimal(inc.net_amount)
@@ -710,6 +727,19 @@ def compute_holding_position(
     else:
         price_info = resolve_asset_price(asset, market_service=market_service)
         unit_price = price_info["price"]
+        price_cur = (price_info.get("currency") or asset.currency or "INR").upper()
+        asset_cur = (asset.currency or "INR").upper()
+        if unit_price is not None and price_cur != asset_cur:
+            conv_unit_price, _fx_r, _fx_s = convert_currency(unit_price, price_cur, asset_cur)
+            if conv_unit_price is not None:
+                unit_price = conv_unit_price
+                price_info["currency"] = asset_cur
+                price_info["source"] = f"{price_info['source']} (FX-> {asset_cur})"
+            else:
+                unit_price = None
+                price_info["price"] = None
+                price_info["status_label"] = f"FX Rate Missing ({price_cur}->{asset_cur})"
+
         if units_held > ZERO and unit_price is not None:
             current_value = q_money(units_held * unit_price)
             unrealized_gain = q_money(current_value - cost_basis)
@@ -849,20 +879,37 @@ def compute_wealth_dashboard(
         ).all():
             ca_by_asset[ca.asset_id].append(ca)
 
+    asset_map = {a.id: a for a in assets}
+    voided_txn_ids = {t.id for t in all_txns if getattr(t, "is_voided", False)}
+    active_incomes = [
+        inc for inc in incomes if inc.txn_id is None or inc.txn_id not in voided_txn_ids
+    ]
+
     inc_by_asset = defaultdict(list)
-    for inc in incomes:
+    for inc in active_incomes:
         if inc.asset_id:
             inc_by_asset[inc.asset_id].append(inc)
 
     start_dt = parse_date_safe(start_date) if start_date else None
     end_dt = parse_date_safe(end_date) if end_date else None
 
+    port_currency_map = {p.id: (p.base_currency or user_currency).upper() for p in portfolios}
+    raw_cash_by_port = defaultdict(Decimal)
     portfolio_cash_balance = ZERO
     total_deposits = ZERO
     total_withdrawals = ZERO
     txns_by_asset = defaultdict(list)
     filtered_ledger = []
     monthly_flows = defaultdict(lambda: {"buy": ZERO, "sell": ZERO, "income": ZERO})
+
+    def _in_user_currency_amt(val: Decimal, src_currency: str) -> tuple[Decimal, bool]:
+        src = (src_currency or user_currency).upper()
+        if src == user_currency.upper():
+            return val, False
+        conv, _rate, _src = convert_currency(val, src, user_currency)
+        if conv is not None:
+            return conv, True
+        return val, False
 
     for t in all_txns:
         if getattr(t, "is_voided", False):
@@ -871,15 +918,20 @@ def compute_wealth_dashboard(
         u = to_decimal(t.units)
         p = to_decimal(t.price_per_unit)
         charges = to_decimal(t.fees) + to_decimal(t.taxes)
+        p_cur = port_currency_map.get(t.portfolio_id, user_currency)
 
         if t.txn_type == "DEPOSIT":
             amt = (u * p) if u > ZERO else p
-            portfolio_cash_balance += amt
-            total_deposits += amt
+            raw_cash_by_port[t.portfolio_id] += amt
+            conv_amt, _ = _in_user_currency_amt(amt, p_cur)
+            portfolio_cash_balance += conv_amt
+            total_deposits += conv_amt
         elif t.txn_type == "WITHDRAW":
             amt = (u * p) if u > ZERO else p
-            portfolio_cash_balance -= amt
-            total_withdrawals += amt
+            raw_cash_by_port[t.portfolio_id] -= amt
+            conv_amt, _ = _in_user_currency_amt(amt, p_cur)
+            portfolio_cash_balance -= conv_amt
+            total_withdrawals += conv_amt
         elif t.asset_id is not None:
             txns_by_asset[t.asset_id].append(t)
 
@@ -940,6 +992,7 @@ def compute_wealth_dashboard(
             income_rows=inc_by_asset.get(asset.id, []),
             cost_basis_method=method,
             market_service=svc,
+            voided_txn_ids=voided_txn_ids,
         )
         holdings.append(pos)
         mixed_currencies.add(asset.currency)
@@ -1063,12 +1116,51 @@ def compute_wealth_dashboard(
         currency_code=user_currency,
     )
 
+    portfolio_summaries = []
+    inv_val_by_port = defaultdict(Decimal)
+    unpriced_by_port = defaultdict(int)
+    stale_by_port = defaultdict(int)
+    for h in holdings:
+        if h["current_value"] is not None:
+            inv_val_by_port[h["portfolio_id"]] += _in_user_currency(h["current_value"], h["currency"])
+        elif h["units"] > ZERO:
+            unpriced_by_port[h["portfolio_id"]] += 1
+        if h["price_info"]["is_stale"]:
+            stale_by_port[h["portfolio_id"]] += 1
+
+    for port in portfolios:
+        inv_u = q_money(inv_val_by_port[port.id])
+        raw_cash = max(ZERO, raw_cash_by_port[port.id])
+        cash_u, fx_used = _in_user_currency_amt(raw_cash, port.base_currency)
+        if fx_used:
+            fx_converted_count += 1
+        cash_u = q_money(cash_u)
+        portfolio_summaries.append(
+            {
+                "id": port.id,
+                "name": port.name,
+                "currency": port.base_currency,
+                "investments_value": float(inv_u),
+                "cash_balance": float(cash_u),
+                "total_value": float(q_money(inv_u + cash_u)),
+                "unpriced_count": unpriced_by_port[port.id],
+                "stale_count": stale_by_port[port.id],
+            }
+        )
+
+    fx_disclaimer = (
+        f"Multi-currency figures converted to {user_currency} using static reference FX rates (estimated, not live market FX)."
+        if fx_converted_count > 0
+        else None
+    )
+
     return {
         "portfolios": portfolios,
+        "portfolio_summaries": portfolio_summaries,
         "selected_portfolio": selected_portfolio,
         "holdings": holdings,
         "ledger": list(reversed(filtered_ledger)),
-        "incomes": incomes,
+        "incomes": active_incomes,
         "valuations": list(reversed(valuations)),
         "total_portfolio_value": total_portfolio_value,
         "total_invested_cost_basis": total_invested_cost_basis,
@@ -1090,6 +1182,7 @@ def compute_wealth_dashboard(
         "stale_count": stale_count,
         "unpriced_count": unpriced_count,
         "fx_converted": fx_converted_count > 0,
+        "fx_disclaimer": fx_disclaimer,
         "mixed_currencies": sorted(mixed_currencies),
         "allocation_rows": allocation_rows,
         "allocation_labels": [r["asset_type"] for r in allocation_rows],
@@ -1158,6 +1251,7 @@ def build_wealth_ai_context(dashboard_data: dict) -> dict:
             "Informational analysis only. Do not fabricate market data, "
             "issue automatic buy/sell instructions, or guarantee future returns."
         ),
+        "fx_note": dashboard_data.get("fx_disclaimer"),
         "methodology": dashboard_data["methodology"],
         "totals": {
             "portfolio_market_value": str(dashboard_data["total_portfolio_value"]),

@@ -173,6 +173,10 @@ def is_user_locked(user: User) -> tuple[bool, str | None]:
     if locked_dt and locked_dt > _now_utc():
         remaining_min = max(int((locked_dt - _now_utc()).total_seconds() // 60) + 1, 1)
         return True, f"Account temporarily locked due to failed attempts. Try again in {remaining_min} minute(s)."
+    # Clear expired lockout cleanly so subsequent login checks start fresh
+    user.locked_until = None
+    user.failed_login_attempts = 0
+    db.session.commit()
     return False, None
 
 

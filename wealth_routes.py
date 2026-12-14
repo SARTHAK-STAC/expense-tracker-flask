@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from flask import (
     abort,
@@ -431,6 +432,8 @@ def register_wealth_routes(app, login_required, require_entitlement):
             if asset is None:
                 return None, "Selected asset was not found."
             portfolio = db.session.get(Portfolio, asset.portfolio_id)
+            if portfolio is None or portfolio.user_id != user_id:
+                return None, "Selected portfolio was not found."
         else:
             if raw_asset_id.isdigit():
                 asset = InvestmentAsset.query.filter_by(
@@ -438,6 +441,8 @@ def register_wealth_routes(app, login_required, require_entitlement):
                 ).first()
                 if asset:
                     portfolio = db.session.get(Portfolio, asset.portfolio_id)
+                    if portfolio is None or portfolio.user_id != user_id:
+                        return None, "Selected portfolio was not found."
             if portfolio is None and raw_port_id.isdigit():
                 portfolio = Portfolio.query.filter_by(
                     id=int(raw_port_id), user_id=user_id
@@ -494,11 +499,17 @@ def register_wealth_routes(app, login_required, require_entitlement):
         user_id = session["user_id"]
         data, err = _parse_inv_txn_inputs(request.form, user_id)
         next_target = (request.form.get("next") or "").strip()
-        redirect_url = (
+        parsed_next = urlsplit(next_target) if next_target else None
+        is_safe_next = bool(
             next_target
-            if next_target.startswith("/") and not next_target.startswith("//")
-            else url_for("wealth_page")
+            and next_target.startswith("/")
+            and not next_target.startswith(("//", "/\\"))
+            and "\\" not in next_target
+            and parsed_next
+            and not parsed_next.scheme
+            and not parsed_next.netloc
         )
+        redirect_url = next_target if is_safe_next else url_for("wealth_page")
         if err:
             flash(err, "error")
             return redirect(redirect_url)
@@ -583,6 +594,9 @@ def register_wealth_routes(app, login_required, require_entitlement):
         )
 
         if request.method == "POST":
+            if txn.is_voided:
+                flash("Voided transactions cannot be modified again.", "error")
+                return redirect(url_for("wealth_transactions_page")), 400
             data, err = _parse_inv_txn_inputs(request.form, user_id)
             reason = (request.form.get("correction_reason") or "User transaction correction").strip()[:200]
             if err:
@@ -646,6 +660,31 @@ def register_wealth_routes(app, login_required, require_entitlement):
             txn.is_voided = True
             txn.correction_reason = reason
             db.session.add(replacement)
+            db.session.flush()
+
+            if replacement.txn_type in ("DIVIDEND", "INTEREST", "COUPON") and data["asset"]:
+                gross = data["units"] * data["price_per_unit"]
+                tds = data["tds_amount"]
+                charges = data["fees"] + data["taxes"]
+                net = max(ZERO, gross - tds - charges)
+                db.session.add(
+                    InvestmentIncome(
+                        user_id=user_id,
+                        portfolio_id=data["portfolio"].id,
+                        asset_id=data["asset"].id,
+                        instrument_id=data["asset"].instrument_id,
+                        txn_id=replacement.id,
+                        income_type=replacement.txn_type,
+                        gross_amount=gross,
+                        tds_amount=tds,
+                        other_charges=charges,
+                        net_amount=net,
+                        currency=data["asset"].currency,
+                        income_date=replacement.txn_date,
+                        notes=replacement.notes,
+                    )
+                )
+
             db.session.commit()
 
             for aid in affected_asset_ids:
@@ -674,6 +713,10 @@ def register_wealth_routes(app, login_required, require_entitlement):
         txn = InvestmentTransaction.query.filter_by(id=id, user_id=user_id).first()
         if txn is None:
             abort(404)
+
+        if txn.is_voided:
+            flash("Voided audit records cannot be deleted.", "error")
+            return redirect(url_for("wealth_transactions_page"))
 
         if txn.asset_id:
             remaining = InvestmentTransaction.query.filter(
@@ -736,6 +779,18 @@ def register_wealth_routes(app, login_required, require_entitlement):
         if not parse_date_safe(ex_date) or num <= ZERO or den <= ZERO:
             flash("Valid ex-date and positive split/bonus ratio are required.", "error")
             return redirect(url_for("wealth_page"))
+
+        if CorporateAction.query.filter_by(
+            user_id=user_id,
+            asset_id=asset.id,
+            action_type=action_type,
+            ex_date=ex_date[:10],
+        ).first():
+            flash(
+                f"Corporate action {action_type} on {ex_date[:10]} for {asset.symbol} is already recorded.",
+                "error",
+            )
+            return redirect(url_for("wealth_page", portfolio_id=asset.portfolio_id))
 
         ca = CorporateAction(
             user_id=user_id,
@@ -853,8 +908,10 @@ def register_wealth_routes(app, login_required, require_entitlement):
         if not bank_name or principal <= ZERO or rate < ZERO:
             flash("Bank name, positive principal, and valid interest rate are required.", "error")
             return redirect(url_for("fixed_deposits_page"))
-        if not parse_date_safe(start_date) or not parse_date_safe(maturity_date):
-            flash("Valid start and maturity dates are required.", "error")
+        s_dt = parse_date_safe(start_date)
+        m_dt = parse_date_safe(maturity_date)
+        if not s_dt or not m_dt or m_dt <= s_dt:
+            flash("Valid start date and a later maturity date are required.", "error")
             return redirect(url_for("fixed_deposits_page"))
         if comp not in FD_COMPOUNDING_FREQUENCIES:
             comp = "quarterly"
@@ -982,6 +1039,8 @@ def register_wealth_routes(app, login_required, require_entitlement):
         if not parse_date_safe(maturity_date) or not parse_date_safe(purchase_date):
             flash("Valid purchase and maturity dates are required.", "error")
             return redirect(url_for("bonds_page"))
+        if coupon_freq not in ("annual", "semi_annual", "quarterly", "monthly", "zero_coupon"):
+            coupon_freq = "semi_annual"
 
         if raw_port_id.isdigit():
             port = Portfolio.query.filter_by(id=int(raw_port_id), user_id=user_id).first()

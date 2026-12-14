@@ -129,7 +129,8 @@
                             label: function (ctx) {
                                 var val = Number(ctx.raw || 0);
                                 var sym = window.APP_CURRENCY_SYMBOL || "₹";
-                                return ctx.dataset.label + ": " + sym + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                var loc = window.APP_CURRENCY_CODE === "INR" ? "en-IN" : "en-US";
+                                return ctx.dataset.label + ": " + sym + val.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                             }
                         }
                     }
@@ -142,7 +143,10 @@
                     y: {
                         ticks: {
                             color: palette.text,
-                            callback: function (v) { return (window.APP_CURRENCY_SYMBOL || "₹") + Number(v).toLocaleString("en-IN"); }
+                            callback: function (v) {
+                                var loc = window.APP_CURRENCY_CODE === "INR" ? "en-IN" : "en-US";
+                                return (window.APP_CURRENCY_SYMBOL || "₹") + Number(v).toLocaleString(loc);
+                            }
                         },
                         grid: { color: palette.grid }
                     }
@@ -167,7 +171,8 @@
                             label: function (ctx) {
                                 var val = Number(ctx.raw || 0);
                                 var sym = window.APP_CURRENCY_SYMBOL || "₹";
-                                return ctx.label + ": " + sym + val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                var loc = window.APP_CURRENCY_CODE === "INR" ? "en-IN" : "en-US";
+                                return ctx.label + ": " + sym + val.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                             }
                         }
                     }

@@ -13,28 +13,31 @@
     </div>
 </div>
 
-{% set ns = namespace(total_principal=0, total_value=0, total_accrued=0, total_tds=0) %}
+{% set ns = namespace(active_principal=0, active_value=0, active_accrued=0, total_tds=0, active_count=0) %}
 {% for h in fd_holdings %}
-    {% set ns.total_principal = ns.total_principal + h.fd_metrics.principal %}
-    {% set ns.total_value = ns.total_value + h.fd_metrics.current_value %}
-    {% set ns.total_accrued = ns.total_accrued + h.fd_metrics.accrued_interest %}
+    {% if h.fd_metrics.status != 'Prematurely Closed' %}
+        {% set ns.active_principal = ns.active_principal + h.fd_metrics.principal %}
+        {% set ns.active_value = ns.active_value + h.fd_metrics.current_value %}
+        {% set ns.active_accrued = ns.active_accrued + h.fd_metrics.accrued_interest %}
+        {% set ns.active_count = ns.active_count + 1 %}
+    {% endif %}
     {% set ns.total_tds = ns.total_tds + h.fd_metrics.tds_deducted %}
 {% endfor %}
 
 <section class="kpi-grid">
     <article class="kpi-card kpi-primary">
-        <div class="kpi-head"><span>Current FD Value</span><span class="kpi-icon"><i class="fa-solid fa-piggy-bank"></i></span></div>
-        <div class="kpi-value">{{ fmt_money(ns.total_value) }}</div>
-        <div class="kpi-foot">{{ fd_holdings|length }} Fixed Deposit(s)</div>
+        <div class="kpi-head"><span>Active / Matured FD Value</span><span class="kpi-icon"><i class="fa-solid fa-piggy-bank"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(ns.active_value) }}</div>
+        <div class="kpi-foot">{{ ns.active_count }} active/matured of {{ fd_holdings|length }} total FD(s)</div>
     </article>
     <article class="kpi-card">
-        <div class="kpi-head"><span>Total Principal</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-landmark"></i></span></div>
-        <div class="kpi-value">{{ fmt_money(ns.total_principal) }}</div>
-        <div class="kpi-foot">Original deposited capital</div>
+        <div class="kpi-head"><span>Active Principal</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-landmark"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(ns.active_principal) }}</div>
+        <div class="kpi-foot">Excludes prematurely closed FDs</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Accrued Interest</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span></div>
-        <div class="kpi-value text-green">{{ fmt_money(ns.total_accrued) }}</div>
+        <div class="kpi-value text-green">{{ fmt_money(ns.active_accrued) }}</div>
         <div class="kpi-foot">Computed using bank compounding terms</div>
     </article>
     <article class="kpi-card">

@@ -4,7 +4,9 @@ from functools import wraps
 import hmac
 import json
 import math
+import os
 import secrets
+from urllib.parse import urlsplit
 
 from flask import (
     Response,
@@ -24,14 +26,21 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from models import (
     ALL_NET_WORTH_BUCKETS,
     ASSET_BUCKETS,
+    AssetValuation,
+    BondDetails,
     Budget,
     Category,
+    CorporateAction,
+    FixedDepositDetails,
     Goal,
+    InvestmentAsset,
+    InvestmentTransaction,
     LIABILITY_BUCKETS,
     NetWorthAccount,
     NetWorthSnapshot,
     PAYMENT_METHODS,
     Plan,
+    Portfolio,
     RECURRING_FREQUENCIES,
     RecurringPayment,
     SubscriptionEvent,
@@ -141,6 +150,16 @@ def login_required(view):
     return wrapped
 
 
+def _get_cached_entitlements(user_id: int) -> dict:
+    cached = getattr(g, "current_entitlements", None)
+    if cached is not None and getattr(g, "_entitlement_user_id", None) == user_id:
+        return cached
+    ent = get_user_entitlements(user_id)
+    g.current_entitlements = ent
+    g._entitlement_user_id = user_id
+    return ent
+
+
 def require_entitlement(feature_code: str):
     """Server-side subscription entitlement guard for Pro features."""
 
@@ -153,7 +172,8 @@ def require_entitlement(feature_code: str):
                     abort(401)
                 return redirect(url_for("login"))
 
-            if not has_entitlement(user.id, feature_code):
+            ent = _get_cached_entitlements(user.id)
+            if feature_code not in ent["features"]:
                 if request.path.startswith("/api/"):
                     return (
                         jsonify(
@@ -182,8 +202,15 @@ def require_entitlement(feature_code: str):
 
 def _safe_redirect_target(fallback_endpoint: str = "home") -> str:
     target = (request.form.get("next") or "").strip()
-    if target.startswith("/") and not target.startswith("//"):
-        return target
+    if (
+        target
+        and target.startswith("/")
+        and not target.startswith(("//", "/\\"))
+        and "\\" not in target
+    ):
+        parsed = urlsplit(target)
+        if not parsed.scheme and not parsed.netloc:
+            return target
     return url_for(fallback_endpoint)
 
 
@@ -334,7 +361,7 @@ def register_routes(app):
             user.currency if user and user.currency in SUPPORTED_CURRENCIES else "INR"
         )
         currency_symbol = get_currency_symbol(currency_code)
-        entitlements = get_user_entitlements(user.id) if user else None
+        entitlements = _get_cached_entitlements(user.id) if user else None
 
         def fmt_money(val, decimals=2):
             return format_currency(val, code=currency_code, decimals=decimals)
@@ -1702,11 +1729,21 @@ def register_routes(app):
             flash("Please choose a CSV file to import.", "error")
             return redirect(url_for("insights_page"))
 
+        ext = os.path.splitext(file.filename)[1].lower()
+        if ext not in (".csv", ".txt"):
+            flash("Only .csv or .txt files are allowed for transaction import.", "error")
+            return redirect(url_for("insights_page"))
+
+        raw_bytes = file.read()
+        if b"\x00" in raw_bytes:
+            flash("Invalid binary content detected in CSV upload.", "error")
+            return redirect(url_for("insights_page"))
+
         user_id = session["user_id"]
         categories, _, _ = get_user_categories(user_id)
         history = Transaction.query.filter_by(user_id=user_id).all()
         created, errors, skipped = import_transactions_csv(
-            file.read(), user_id, categories, user_history=history
+            raw_bytes, user_id, categories, user_history=history
         )
 
         if errors:
@@ -1767,6 +1804,21 @@ def register_routes(app):
             generated_at=datetime.now().strftime("%Y-%m-%d %H:%M"),
         )
 
+    def _collect_user_wealth_export(user_id: int) -> dict:
+        portfolios = Portfolio.query.filter_by(user_id=user_id).all()
+        assets = InvestmentAsset.query.filter_by(user_id=user_id).all()
+        return {
+            "portfolios": portfolios,
+            "portfolio_names": {p.id: p.name for p in portfolios},
+            "assets": assets,
+            "asset_symbols": {a.id: a.symbol for a in assets},
+            "fixed_deposits": FixedDepositDetails.query.filter_by(user_id=user_id).all(),
+            "bonds": BondDetails.query.filter_by(user_id=user_id).all(),
+            "corporate_actions": CorporateAction.query.filter_by(user_id=user_id).all(),
+            "txns": InvestmentTransaction.query.filter_by(user_id=user_id).all(),
+            "valuations": AssetValuation.query.filter_by(user_id=user_id).all(),
+        }
+
     @app.route("/backup/export")
     @login_required
     def export_backup():
@@ -1793,6 +1845,7 @@ def register_routes(app):
             recurring_payments=recurring,
             net_worth_accounts=nw_accounts,
             net_worth_snapshots=nw_snaps,
+            wealth_data=_collect_user_wealth_export(user_id),
         )
         filename = f"expense_tracker_backup_{date.today().strftime('%Y-%m-%d')}.json"
         return Response(
@@ -1807,6 +1860,11 @@ def register_routes(app):
         file = request.files.get("backup_file")
         if not file or not file.filename:
             flash("Please select a JSON backup file.", "error")
+            return redirect(url_for("insights_page"))
+
+        ext = os.path.splitext(file.filename)[1].lower()
+        if ext != ".json":
+            flash("Backup file must have a .json extension.", "error")
             return redirect(url_for("insights_page"))
 
         replace_existing = request.form.get("replace_existing") == "1"
@@ -2016,6 +2074,7 @@ def register_routes(app):
             recurring_payments=recurring,
             net_worth_accounts=nw_accounts,
             net_worth_snapshots=nw_snaps,
+            wealth_data=_collect_user_wealth_export(user_id),
         )
         account_meta = export_account_profile_json(user, ent, events)
         full_package = {

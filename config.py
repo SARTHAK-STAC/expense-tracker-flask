@@ -66,6 +66,7 @@ class BaseConfig:
 
     DEBUG = False
     TESTING = False
+    TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
 
 
 class DevelopmentConfig(BaseConfig):
@@ -88,6 +89,7 @@ class ProductionConfig(BaseConfig):
     ENV_NAME = "production"
     DEBUG = False
     TESTING = False
+    TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "1") == "1"
     SQLALCHEMY_DATABASE_URI = normalize_database_url(
         os.environ.get("DATABASE_URL")
@@ -96,9 +98,13 @@ class ProductionConfig(BaseConfig):
     @classmethod
     def validate(cls):
         secret = os.environ.get("SECRET_KEY", "").strip()
-        if not secret or secret == "replace-with-a-random-secret-key":
+        if (
+            not secret
+            or secret in ("replace-with-a-long-random-secret-key", "replace-with-a-random-secret-key")
+            or len(secret) < 16
+        ):
             raise RuntimeError(
-                "SECRET_KEY environment variable must be set to a strong secret in production."
+                "SECRET_KEY environment variable must be set to a strong secret (>= 16 chars) in production."
             )
         if not cls.SQLALCHEMY_DATABASE_URI.startswith("sqlite"):
             cls.SQLALCHEMY_ENGINE_OPTIONS = {

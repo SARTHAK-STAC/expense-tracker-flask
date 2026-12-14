@@ -81,7 +81,7 @@
     </form>
 </section>
 
-{% if dash.stale_count > 0 or dash.unpriced_count > 0 or dash.mixed_currencies|length > 1 %}
+{% if dash.stale_count > 0 or dash.unpriced_count > 0 or dash.mixed_currencies|length > 1 or dash.fx_disclaimer %}
 <section class="alert-banner-stack">
     {% if dash.stale_count > 0 %}
         <div class="flash flash-warn">
@@ -95,10 +95,10 @@
             <span><strong>Unpriced Holdings:</strong> {{ dash.unpriced_count }} active holding(s) (cost basis {{ fmt_money(dash.unpriced_cost_basis) }}) have no market or manual price yet and are excluded from market value.</span>
         </div>
     {% endif %}
-    {% if dash.mixed_currencies|length > 1 %}
+    {% if dash.fx_disclaimer or dash.mixed_currencies|length > 1 %}
         <div class="flash flash-warn">
             <i class="fa-solid fa-coins"></i>
-            <span><strong>Multi-Currency Holdings:</strong> Portfolio contains {{ dash.mixed_currencies|join(', ') }}; verify per-asset unit prices in their native currencies.</span>
+            <span><strong>Multi-Currency Holdings ({{ dash.mixed_currencies|join(', ') }}):</strong> {{ dash.fx_disclaimer or 'Verify per-asset unit prices in their native currencies.' }}</span>
         </div>
     {% endif %}
 </section>
@@ -666,7 +666,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     sResults.innerHTML = '';
                     sResults.hidden = false;
                     if (!data.results || !data.results.length) {
-                        sResults.innerHTML = '<small class="muted">' + (data.warning || 'No cached/live instruments found. Enter symbol manually below.') + '</small>';
+                        var msgEl = document.createElement('small');
+                        msgEl.className = 'muted';
+                        msgEl.textContent = data.warning || 'No cached/live instruments found. Enter symbol manually below.';
+                        sResults.appendChild(msgEl);
                         return;
                     }
                     data.results.forEach(function(item) {

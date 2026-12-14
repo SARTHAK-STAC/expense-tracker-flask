@@ -94,6 +94,7 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 | `SECRET_KEY` | **Yes (Prod)** | Dev key in `instance/.secret_key` | Session signing key |
 | `DATABASE_URL` | Prod | `sqlite:///database.db` | SQLite or PostgreSQL URI |
 | `SESSION_COOKIE_SECURE` | Prod | `1` in prod / `0` in dev | HTTPS-only cookie flag |
+| `TRUST_PROXY` | Behind TLS Proxy | `0` | Enable Werkzeug `ProxyFix` when `1` |
 | `SESSION_LIFETIME_MINUTES` | No | `720` | Session expiration window |
 | `LOGIN_MAX_ATTEMPTS` | No | `5` | Failed attempts before lockout |
 | `LOGIN_LOCKOUT_MINUTES` | No | `15` | Temporary lockout duration |
@@ -126,8 +127,8 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 
 ## Security & Subscription Architecture
 
-- **Security**: Salted Werkzeug password hashing, single-use expiring SHA-256 verification/reset tokens, brute-force account lockout (`429`), tracked session expiry & remote session revocation, strict `user_id` isolation on all queries, CSRF validation on all `POST` requests, `HttpOnly`/`SameSite=Lax` cookies, atomic CSV row validation, and redacted structured JSON logs.
-- **Privacy & Data Control**: Downloadable account metadata (`/account/export-profile`), complete personal data archive (`/account/export-data`), retention policy settings, and password + `DELETE` confirmed single-user account deletion (`/account/delete`).
+- **Security**: Salted Werkzeug password hashing, single-use expiring SHA-256 verification/reset tokens, brute-force account lockout (`429`) with automatic expiry reset, tracked session expiry & remote session revocation, strict `user_id` isolation on all queries, CSRF validation on all `POST` requests, `HttpOnly`/`SameSite=Lax` cookies, HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`, and `Strict-Transport-Security` when TLS cookies are active), CSV formula-injection neutralization, upload extension/binary validation, SQLite `PRAGMA foreign_keys=ON`, and credential-redacted structured JSON logs.
+- **Privacy & Data Control**: Downloadable account metadata (`/account/export-profile`), complete personal data & wealth archive (`/account/export-data` & `/backup/export`), full JSON backup/restore including wealth portfolios & investment transactions, retention policy settings, and password + `DELETE` confirmed single-user account deletion (`/account/delete`).
 - **Subscriptions (Freemium)**:
   - **Free**: Expense/income tracking, basic budgets, savings goals, basic analytics, manual net worth, basic insights, calendar, CSV/JSON portability, manual investment tracking, basic portfolio dashboard/allocation/history, manual FD & bond tracking.
   - **Pro**: Server-side enforced via `@require_entitlement(...)` on `/insights/ai-summary` (`pro_ai_insights`), `/api/pro/forecasts` (`pro_forecasts`), `/reports/detailed` (`pro_detailed_reports`), `/wealth/investment-analytics` (`pro_investment_analytics`), `/api/pro/wealth-metrics` (`pro_wealth_twr_xirr`), and `/wealth/ai-context` (`pro_wealth_ai`). Expired subscriptions automatically revert to Free. Live payment collection is not activated.
@@ -142,12 +143,14 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 
 ---
 
-## Deployment Instructions
+## Deployment, Backups & Rollback
 
-1. Provision a PostgreSQL database and set `APP_ENV=production`, `SECRET_KEY`, and `DATABASE_URL`.
+1. Provision a PostgreSQL database and set `APP_ENV=production`, a strong `SECRET_KEY` (`>= 16` chars), `SESSION_COOKIE_SECURE=1`, `TRUST_PROXY=1` (behind TLS proxy), and `DATABASE_URL`.
 2. Install production packages: `pip install -r expense-tracker-flask-main/requirements-prod.txt`.
-3. Start with Gunicorn behind HTTPS reverse proxy:
+3. Take a PostgreSQL backup before schema changes (`pg_dump "$DATABASE_URL" > pre_deploy_backup.sql`) or download per-user JSON backups via `/backup/export`.
+4. Start with Gunicorn behind HTTPS reverse proxy:
    ```bash
    gunicorn --chdir expense-tracker-flask-main app:app --bind 0.0.0.0:8000 --workers 2
    ```
-4. Configure platform health checks against `GET /health` and `GET /health/db`.
+5. Configure platform health checks against `GET /health` and `GET /health/db`.
+6. **Rollback**: Redeploy the previous Git release tag/commit and, if schema rollback is needed, restore the pre-deploy database snapshot (`psql "$DATABASE_URL" < pre_deploy_backup.sql`). Note: Live PostgreSQL runtime, external SMTP, AMFI HTTP feed, Yahoo HTTP quotes, and payment gateway billing require live target environment credentials and were not executed live in the offline audit sandbox.

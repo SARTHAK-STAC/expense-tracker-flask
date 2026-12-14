@@ -484,20 +484,34 @@ class MarketDataService:
                 )
             )
 
-        db.session.add(
-            AssetPrice(
-                instrument_id=instrument_id,
-                symbol=sym,
-                exchange=ex,
-                currency=quote.currency,
-                price=quote.price,
-                source=quote.source,
-                as_of=quote.as_of,
-                fetched_at=fetched_iso,
-                is_verified=True,
-                history_json=hist_str,
+        existing_price = AssetPrice.query.filter_by(
+            symbol=sym,
+            exchange=ex,
+            as_of=quote.as_of,
+            source=quote.source,
+        ).first()
+        if existing_price:
+            existing_price.price = quote.price
+            existing_price.currency = quote.currency
+            existing_price.fetched_at = fetched_iso
+            existing_price.history_json = hist_str
+            if instrument_id is not None:
+                existing_price.instrument_id = instrument_id
+        else:
+            db.session.add(
+                AssetPrice(
+                    instrument_id=instrument_id,
+                    symbol=sym,
+                    exchange=ex,
+                    currency=quote.currency,
+                    price=quote.price,
+                    source=quote.source,
+                    as_of=quote.as_of,
+                    fetched_at=fetched_iso,
+                    is_verified=True,
+                    history_json=hist_str,
+                )
             )
-        )
         db.session.commit()
         return self.get_cached_quote(sym, ex, now=ref)
 

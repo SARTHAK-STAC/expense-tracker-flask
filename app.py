@@ -1,7 +1,9 @@
 import os
+import re
 
 from flask import Flask, jsonify, render_template, request
-from sqlalchemy import text
+from sqlalchemy import event, text
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import TestingConfig, get_config, load_dev_secret_key
 from models import db, ensure_schema
@@ -95,11 +97,34 @@ def register_health_routes(flask_app: Flask):
                 }
             )
         except Exception as exc:
+            sanitized_err = re.sub(r"://[^/@]+@", "://***@", str(exc))
             flask_app.logger.error(
                 "Database health check failed",
-                extra={"extra_data": {"error": str(exc)}},
+                extra={"extra_data": {"error": sanitized_err}},
             )
             return jsonify({"status": "error", "database": "unreachable"}), 503
+
+
+def register_security_headers(flask_app: Flask):
+    """Attach security headers and disable caching on sensitive dynamic responses."""
+
+    @flask_app.after_request
+    def apply_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        if not request.path.startswith("/static/"):
+            response.headers.setdefault(
+                "Cache-Control", "no-store, no-cache, must-revalidate, max-age=0"
+            )
+        if flask_app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+        return response
 
 
 def create_app(test_config: dict | None = None, env_name: str | None = None) -> Flask:
@@ -126,8 +151,23 @@ def create_app(test_config: dict | None = None, env_name: str | None = None) -> 
     if db_uri.startswith("sqlite"):
         flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
 
+    if flask_app.config.get("TRUST_PROXY"):
+        flask_app.wsgi_app = ProxyFix(
+            flask_app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1
+        )
+
     configure_logging(flask_app)
     db.init_app(flask_app)
+
+    if db_uri.startswith("sqlite"):
+        with flask_app.app_context():
+            @event.listens_for(db.engine, "connect")
+            def _set_sqlite_pragma(dbapi_connection, _connection_record):
+                cursor = dbapi_connection.cursor()
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.close()
+
+    register_security_headers(flask_app)
     register_error_handlers(flask_app)
     register_health_routes(flask_app)
     register_routes(flask_app)

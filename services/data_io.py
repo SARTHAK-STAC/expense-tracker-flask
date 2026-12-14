@@ -7,12 +7,27 @@ import math
 from models import (
     ALL_NET_WORTH_BUCKETS,
     ASSET_BUCKETS,
+    AssetValuation,
+    BOND_CATEGORIES,
+    BondDetails,
     Budget,
     Category,
+    CORPORATE_ACTION_TYPES,
+    COST_BASIS_METHODS,
+    CorporateAction,
+    FD_COMPOUNDING_FREQUENCIES,
+    FixedDepositDetails,
     Goal,
+    INVESTMENT_ASSET_TYPES,
+    INVESTMENT_TXN_TYPES,
+    InvestmentAsset,
+    InvestmentIncome,
+    InvestmentLot,
+    InvestmentTransaction,
     NetWorthAccount,
     NetWorthSnapshot,
     PAYMENT_METHODS,
+    Portfolio,
     RECURRING_FREQUENCIES,
     RecurringPayment,
     Transaction,
@@ -20,6 +35,22 @@ from models import (
 )
 from services.analytics import parse_date_safe
 from services.smart import suggest_category
+from services.wealth import (
+    ZERO,
+    get_or_create_canonical_instrument,
+    q_money,
+    q_units,
+    rebuild_asset_lots,
+    to_decimal,
+)
+
+
+def _safe_csv_cell(value) -> str:
+    """Neutralize spreadsheet formula-injection prefixes (=, +, -, @, tab, CR)."""
+    s = "" if value is None else str(value)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
 
 
 def export_transactions_csv(transactions) -> str:
@@ -32,12 +63,12 @@ def export_transactions_csv(transactions) -> str:
     for txn in transactions:
         writer.writerow(
             [
-                txn.date,
-                txn.description,
+                _safe_csv_cell(txn.date),
+                _safe_csv_cell(txn.description),
                 f"{float(txn.amount):.2f}",
-                txn.category,
-                txn.type,
-                getattr(txn, "payment_method", "Other") or "Other",
+                _safe_csv_cell(txn.category),
+                _safe_csv_cell(txn.type),
+                _safe_csv_cell(getattr(txn, "payment_method", "Other") or "Other"),
             ]
         )
     return output.getvalue()
@@ -64,7 +95,7 @@ def export_period_summary_csv(
     for row in category_comparison:
         writer.writerow(
             [
-                row["category"],
+                _safe_csv_cell(row["category"]),
                 f"{row['current']:.2f}",
                 f"{row['previous']:.2f}",
                 f"{row['delta']:.2f}",
@@ -245,11 +276,14 @@ def export_user_backup_json(
     recurring_payments=None,
     net_worth_accounts=None,
     net_worth_snapshots=None,
+    wealth_data=None,
 ) -> dict:
     """Create a portable JSON backup of a user's entire financial workspace."""
+    w = wealth_data or {}
     return {
         "app": "ExpenseTracker",
         "version": 3,
+        "schema_revision": "phase3b",
         "exported_at": datetime.now().isoformat(timespec="seconds"),
         "username": user.username,
         "categories": [
@@ -318,6 +352,105 @@ def export_user_backup_json(
             }
             for s in (net_worth_snapshots or [])
         ],
+        "portfolios": [
+            {
+                "name": p.name,
+                "description": p.description,
+                "base_currency": p.base_currency,
+                "cost_basis_method": p.cost_basis_method,
+            }
+            for p in w.get("portfolios", [])
+        ],
+        "investment_assets": [
+            {
+                "portfolio_name": w.get("portfolio_names", {}).get(a.portfolio_id, "Core Portfolio"),
+                "symbol": a.symbol,
+                "name": a.name,
+                "asset_type": a.asset_type,
+                "exchange": a.exchange,
+                "currency": a.currency,
+                "isin": a.isin,
+                "amfi_code": a.amfi_code,
+                "manual_price": str(a.manual_price) if a.manual_price is not None else None,
+                "manual_price_updated_at": a.manual_price_updated_at,
+                "notes": a.notes,
+            }
+            for a in w.get("assets", [])
+        ],
+        "fixed_deposits": [
+            {
+                "asset_symbol": w.get("asset_symbols", {}).get(fd.asset_id),
+                "bank_name": fd.bank_name,
+                "principal": str(fd.principal),
+                "interest_rate": str(fd.interest_rate),
+                "compounding_frequency": fd.compounding_frequency,
+                "payout_type": fd.payout_type,
+                "start_date": fd.start_date,
+                "maturity_date": fd.maturity_date,
+                "premature_closed": bool(fd.premature_closed),
+                "premature_close_date": fd.premature_close_date,
+                "premature_payout_amount": (
+                    str(fd.premature_payout_amount)
+                    if fd.premature_payout_amount is not None
+                    else None
+                ),
+                "tds_deducted": str(fd.tds_deducted or 0),
+            }
+            for fd in w.get("fixed_deposits", [])
+        ],
+        "bonds": [
+            {
+                "asset_symbol": w.get("asset_symbols", {}).get(b.asset_id),
+                "bond_category": b.bond_category,
+                "issuer": b.issuer,
+                "face_value": str(b.face_value),
+                "coupon_rate": str(b.coupon_rate),
+                "coupon_frequency": b.coupon_frequency,
+                "issue_date": b.issue_date,
+                "maturity_date": b.maturity_date,
+                "isin": b.isin,
+                "rbi_reference_note": b.rbi_reference_note,
+            }
+            for b in w.get("bonds", [])
+        ],
+        "corporate_actions": [
+            {
+                "asset_symbol": w.get("asset_symbols", {}).get(ca.asset_id),
+                "action_type": ca.action_type,
+                "ratio_numerator": str(ca.ratio_numerator),
+                "ratio_denominator": str(ca.ratio_denominator),
+                "ex_date": ca.ex_date,
+                "notes": ca.notes,
+            }
+            for ca in w.get("corporate_actions", [])
+        ],
+        "investment_transactions": [
+            {
+                "portfolio_name": w.get("portfolio_names", {}).get(t.portfolio_id, "Core Portfolio"),
+                "asset_symbol": w.get("asset_symbols", {}).get(t.asset_id) if t.asset_id else None,
+                "txn_type": t.txn_type,
+                "units": str(t.units),
+                "price_per_unit": str(t.price_per_unit),
+                "fees": str(t.fees or 0),
+                "taxes": str(t.taxes or 0),
+                "txn_date": t.txn_date,
+                "notes": t.notes,
+                "is_voided": bool(t.is_voided),
+                "correction_reason": t.correction_reason,
+            }
+            for t in w.get("txns", [])
+        ],
+        "asset_valuations": [
+            {
+                "portfolio_name": w.get("portfolio_names", {}).get(v.portfolio_id) if v.portfolio_id else None,
+                "asset_symbol": w.get("asset_symbols", {}).get(v.asset_id) if v.asset_id else None,
+                "valuation_date": v.valuation_date,
+                "market_value": str(v.market_value),
+                "source": v.source,
+                "notes": v.notes,
+            }
+            for v in w.get("valuations", [])
+        ],
     }
 
 
@@ -335,6 +468,15 @@ def restore_user_backup_json(
 
     try:
         if replace_existing:
+            InvestmentIncome.query.filter_by(user_id=user_id).delete()
+            AssetValuation.query.filter_by(user_id=user_id).delete()
+            CorporateAction.query.filter_by(user_id=user_id).delete()
+            BondDetails.query.filter_by(user_id=user_id).delete()
+            FixedDepositDetails.query.filter_by(user_id=user_id).delete()
+            InvestmentLot.query.filter_by(user_id=user_id).delete()
+            InvestmentTransaction.query.filter_by(user_id=user_id).delete()
+            InvestmentAsset.query.filter_by(user_id=user_id).delete()
+            Portfolio.query.filter_by(user_id=user_id).delete()
             Transaction.query.filter_by(user_id=user_id).delete()
             Budget.query.filter_by(user_id=user_id).delete()
             Goal.query.filter_by(user_id=user_id).delete()
@@ -523,7 +665,204 @@ def restore_user_backup_json(
                         )
                     )
 
+        # Restore wealth portfolios, assets, details, corporate actions & investment ledger (scoped strictly to user_id)
+        port_map = {
+            p.name: p for p in Portfolio.query.filter_by(user_id=user_id).all()
+        }
+        for item in data.get("portfolios", []):
+            pname = str(item.get("name", "")).strip()[:80]
+            if not pname or pname in port_map:
+                continue
+            method = str(item.get("cost_basis_method", "FIFO")).strip().upper()
+            if method not in COST_BASIS_METHODS:
+                method = "FIFO"
+            port = Portfolio(
+                user_id=user_id,
+                name=pname,
+                description=str(item.get("description", "")).strip()[:200],
+                base_currency=str(item.get("base_currency", "INR")).strip().upper()[:10] or "INR",
+                cost_basis_method=method,
+            )
+            db.session.add(port)
+            db.session.flush()
+            port_map[pname] = port
+
+        asset_by_sym = {
+            a.symbol: a for a in InvestmentAsset.query.filter_by(user_id=user_id).all()
+        }
+        restored_assets = []
+        for item in data.get("investment_assets", []):
+            sym = str(item.get("symbol", "")).strip().upper()[:40]
+            aname = str(item.get("name", "")).strip()[:120]
+            pname = str(item.get("portfolio_name", "Core Portfolio")).strip()[:80] or "Core Portfolio"
+            if not sym or not aname:
+                continue
+            port = port_map.get(pname)
+            if port is None:
+                port = Portfolio(user_id=user_id, name=pname, base_currency="INR", cost_basis_method="FIFO")
+                db.session.add(port)
+                db.session.flush()
+                port_map[pname] = port
+            existing_a = InvestmentAsset.query.filter_by(portfolio_id=port.id, symbol=sym).first()
+            if existing_a:
+                asset_by_sym[sym] = existing_a
+                continue
+            atype = str(item.get("asset_type", "Other")).strip()
+            if atype not in INVESTMENT_ASSET_TYPES:
+                atype = "Other"
+            exch = str(item.get("exchange", "NSE")).strip().upper()[:30] or "NSE"
+            cur = str(item.get("currency", port.base_currency)).strip().upper()[:10] or "INR"
+            isin = str(item.get("isin") or "").strip().upper()[:30] or None
+            amfi = str(item.get("amfi_code") or "").strip()[:30] or None
+            inst = get_or_create_canonical_instrument(sym, aname, atype, exch, cur, isin=isin, amfi_code=amfi)
+            mp_raw = item.get("manual_price")
+            mp_val = to_decimal(mp_raw, default=None) if mp_raw is not None else None
+            new_a = InvestmentAsset(
+                user_id=user_id,
+                portfolio_id=port.id,
+                instrument_id=inst.id,
+                symbol=sym,
+                name=aname,
+                asset_type=atype,
+                exchange=exch,
+                currency=cur,
+                isin=isin,
+                amfi_code=amfi,
+                manual_price=q_units(mp_val) if mp_val and mp_val > ZERO else None,
+                manual_price_updated_at=item.get("manual_price_updated_at"),
+                notes=str(item.get("notes", "")).strip()[:200],
+            )
+            db.session.add(new_a)
+            db.session.flush()
+            asset_by_sym[sym] = new_a
+            restored_assets.append(new_a)
+
+        for item in data.get("fixed_deposits", []):
+            a_obj = asset_by_sym.get(str(item.get("asset_symbol") or "").upper())
+            if a_obj and not FixedDepositDetails.query.filter_by(asset_id=a_obj.id).first():
+                comp = str(item.get("compounding_frequency", "quarterly")).lower()
+                if comp not in FD_COMPOUNDING_FREQUENCIES:
+                    comp = "quarterly"
+                db.session.add(
+                    FixedDepositDetails(
+                        user_id=user_id,
+                        asset_id=a_obj.id,
+                        bank_name=str(item.get("bank_name", a_obj.name))[:100],
+                        principal=to_decimal(item.get("principal")),
+                        interest_rate=to_decimal(item.get("interest_rate")),
+                        compounding_frequency=comp,
+                        payout_type=str(item.get("payout_type", "cumulative"))[:20],
+                        start_date=str(item.get("start_date", ""))[:10],
+                        maturity_date=str(item.get("maturity_date", ""))[:10],
+                        premature_closed=bool(item.get("premature_closed", False)),
+                        premature_close_date=item.get("premature_close_date"),
+                        premature_payout_amount=(
+                            to_decimal(item.get("premature_payout_amount"))
+                            if item.get("premature_payout_amount") is not None
+                            else None
+                        ),
+                        tds_deducted=to_decimal(item.get("tds_deducted", 0)),
+                    )
+                )
+
+        for item in data.get("bonds", []):
+            a_obj = asset_by_sym.get(str(item.get("asset_symbol") or "").upper())
+            if a_obj and not BondDetails.query.filter_by(asset_id=a_obj.id).first():
+                bcat = str(item.get("bond_category", "Government Security"))
+                if bcat not in BOND_CATEGORIES:
+                    bcat = "Government Security"
+                db.session.add(
+                    BondDetails(
+                        user_id=user_id,
+                        asset_id=a_obj.id,
+                        bond_category=bcat,
+                        issuer=str(item.get("issuer", "Government of India"))[:120],
+                        face_value=to_decimal(item.get("face_value"), to_decimal("1000")),
+                        coupon_rate=to_decimal(item.get("coupon_rate")),
+                        coupon_frequency=str(item.get("coupon_frequency", "semi_annual"))[:20],
+                        issue_date=item.get("issue_date"),
+                        maturity_date=str(item.get("maturity_date", ""))[:10],
+                        isin=item.get("isin"),
+                        rbi_reference_note=str(item.get("rbi_reference_note", ""))[:200],
+                    )
+                )
+
+        for item in data.get("corporate_actions", []):
+            a_obj = asset_by_sym.get(str(item.get("asset_symbol") or "").upper())
+            atype = str(item.get("action_type", "")).upper()
+            ex_d = str(item.get("ex_date", ""))[:10]
+            if a_obj and atype in CORPORATE_ACTION_TYPES and parse_date_safe(ex_d):
+                if not CorporateAction.query.filter_by(user_id=user_id, asset_id=a_obj.id, action_type=atype, ex_date=ex_d).first():
+                    db.session.add(
+                        CorporateAction(
+                            user_id=user_id,
+                            asset_id=a_obj.id,
+                            instrument_id=a_obj.instrument_id,
+                            action_type=atype,
+                            ratio_numerator=to_decimal(item.get("ratio_numerator"), to_decimal("1")),
+                            ratio_denominator=to_decimal(item.get("ratio_denominator"), to_decimal("1")),
+                            ex_date=ex_d,
+                            notes=str(item.get("notes", ""))[:200],
+                        )
+                    )
+
+        for item in data.get("investment_transactions", []):
+            ttype = str(item.get("txn_type", "")).upper()
+            tdate = str(item.get("txn_date", ""))[:10]
+            if ttype not in INVESTMENT_TXN_TYPES or not parse_date_safe(tdate):
+                continue
+            pname = str(item.get("portfolio_name", "Core Portfolio")).strip()[:80] or "Core Portfolio"
+            port = port_map.get(pname)
+            if port is None:
+                port = Portfolio(user_id=user_id, name=pname, base_currency="INR", cost_basis_method="FIFO")
+                db.session.add(port)
+                db.session.flush()
+                port_map[pname] = port
+            sym_key = item.get("asset_symbol")
+            a_obj = asset_by_sym.get(str(sym_key).upper()) if sym_key else None
+            db.session.add(
+                InvestmentTransaction(
+                    user_id=user_id,
+                    portfolio_id=port.id,
+                    asset_id=a_obj.id if a_obj else None,
+                    instrument_id=a_obj.instrument_id if a_obj else None,
+                    txn_type=ttype,
+                    units=q_units(to_decimal(item.get("units", 0))),
+                    price_per_unit=q_units(to_decimal(item.get("price_per_unit", 0))),
+                    fees=to_decimal(item.get("fees", 0)),
+                    taxes=to_decimal(item.get("taxes", 0)),
+                    txn_date=tdate,
+                    notes=str(item.get("notes", ""))[:200],
+                    is_voided=bool(item.get("is_voided", False)),
+                    correction_reason=item.get("correction_reason"),
+                )
+            )
+
+        for item in data.get("asset_valuations", []):
+            vdate = str(item.get("valuation_date", ""))[:10]
+            if not parse_date_safe(vdate):
+                continue
+            pname = item.get("portfolio_name")
+            port = port_map.get(str(pname)) if pname else None
+            sym_key = item.get("asset_symbol")
+            a_obj = asset_by_sym.get(str(sym_key).upper()) if sym_key else None
+            db.session.add(
+                AssetValuation(
+                    user_id=user_id,
+                    portfolio_id=port.id if port else (a_obj.portfolio_id if a_obj else None),
+                    asset_id=a_obj.id if a_obj else None,
+                    instrument_id=a_obj.instrument_id if a_obj else None,
+                    valuation_date=vdate,
+                    market_value=q_money(to_decimal(item.get("market_value", 0))),
+                    source=str(item.get("source", "Restored Valuation"))[:60],
+                    notes=str(item.get("notes", ""))[:200],
+                )
+            )
+
         db.session.commit()
+        for a_obj in restored_assets:
+            p_obj = db.session.get(Portfolio, a_obj.portfolio_id)
+            rebuild_asset_lots(a_obj, method=p_obj.cost_basis_method if p_obj else "FIFO")
         return counts, None
     except (TypeError, ValueError) as exc:
         db.session.rollback()

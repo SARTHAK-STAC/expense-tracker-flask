@@ -8,6 +8,7 @@
 
     <script>
         window.APP_CURRENCY_SYMBOL = {{ currency_symbol | tojson }};
+        window.APP_CURRENCY_CODE = {{ currency_code | tojson }};
         (function() {
             try {
                 var saved = localStorage.getItem('fp-theme');

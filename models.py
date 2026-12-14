@@ -388,6 +388,8 @@ class FinancialInstrument(db.Model):
 
     __table_args__ = (
         db.Index("ix_fin_inst_symbol_exch", "symbol", "exchange"),
+        db.Index("ix_fin_inst_isin", "isin"),
+        db.Index("ix_fin_inst_amfi", "amfi_code"),
     )
 
 
@@ -791,6 +793,8 @@ def ensure_schema():
         "CREATE INDEX IF NOT EXISTS ix_inv_txn_user_port_date ON investment_transaction (user_id, portfolio_id, txn_date)",
         "CREATE INDEX IF NOT EXISTS ix_market_symbol ON market_price_cache (symbol, exchange)",
         "CREATE INDEX IF NOT EXISTS ix_fin_inst_symbol_exch ON financial_instrument (symbol, exchange)",
+        "CREATE INDEX IF NOT EXISTS ix_fin_inst_isin ON financial_instrument (isin)",
+        "CREATE INDEX IF NOT EXISTS ix_fin_inst_amfi ON financial_instrument (amfi_code)",
         "CREATE INDEX IF NOT EXISTS ix_inv_lot_user_asset_status ON investment_lot (user_id, asset_id, status)",
         "CREATE INDEX IF NOT EXISTS ix_asset_price_sym_exch_asof ON asset_price (symbol, exchange, as_of)",
         "CREATE INDEX IF NOT EXISTS ix_asset_val_user_date ON asset_valuation (user_id, valuation_date)",

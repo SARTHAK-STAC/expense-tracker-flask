@@ -41,6 +41,12 @@
     <span>You have both manual <strong>Investments</strong> accounts and tracked <strong>Portfolios</strong>. Ensure the same brokerage account is not entered in both places.</span>
 </div>
 {% endif %}
+{% if overview.fx_disclaimer %}
+<div class="flash flash-info">
+    <i class="fa-solid fa-coins"></i>
+    <span>{{ overview.fx_disclaimer }}</span>
+</div>
+{% endif %}
 
 <section class="kpi-grid">
     <article class="kpi-card kpi-primary">
