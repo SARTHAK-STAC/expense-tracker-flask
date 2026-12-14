@@ -35,6 +35,10 @@ TABLE_ORDER = (
     "recurring_payment",
     "net_worth_account",
     "net_worth_snapshot",
+    "portfolio",
+    "investment_asset",
+    "investment_transaction",
+    "market_price_cache",
 )
 
 

@@ -7,8 +7,11 @@ from models import (
     Budget,
     Category,
     Goal,
+    InvestmentAsset,
+    InvestmentTransaction,
     NetWorthAccount,
     NetWorthSnapshot,
+    Portfolio,
     RecurringPayment,
     Subscription,
     SubscriptionEvent,
@@ -190,6 +193,9 @@ def delete_user_account_safely(user_id: int) -> bool:
         return False
 
     try:
+        InvestmentTransaction.query.filter_by(user_id=user_id).delete()
+        InvestmentAsset.query.filter_by(user_id=user_id).delete()
+        Portfolio.query.filter_by(user_id=user_id).delete()
         Transaction.query.filter_by(user_id=user_id).delete()
         Budget.query.filter_by(user_id=user_id).delete()
         Goal.query.filter_by(user_id=user_id).delete()

@@ -25,8 +25,15 @@
 
 <div class="flash flash-info">
     <i class="fa-solid fa-circle-info"></i>
-    <span>Manual asset and liability valuations are tracked independently from your transaction cashflow balance so balances never double-count.</span>
+    <span>Manual valuations and tracked investment portfolios remain separate sources of truth so assets are never counted twice.</span>
 </div>
+
+{% if overview.has_manual_and_tracked_investments %}
+<div class="flash flash-warn">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <span>You have both manual <strong>Investments</strong> accounts and tracked <strong>Portfolios</strong>. Ensure the same brokerage account is not entered in both places.</span>
+</div>
+{% endif %}
 
 <section class="kpi-grid">
     <article class="kpi-card kpi-primary">
@@ -46,7 +53,9 @@
     <article class="kpi-card">
         <div class="kpi-head"><span>Total Assets</span><span class="kpi-icon icon-green"><i class="fa-solid fa-vault"></i></span></div>
         <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(overview.total_assets) }}</div>
-        <div class="kpi-foot">{{ overview.assets|length }} asset account(s)</div>
+        <div class="kpi-foot">
+            Invested: {{ overview.investment_allocation_pct }}% · Cash: {{ overview.cash_allocation_pct }}%
+        </div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Total Liabilities</span><span class="kpi-icon icon-red"><i class="fa-solid fa-credit-card"></i></span></div>
@@ -56,9 +65,43 @@
     <article class="kpi-card">
         <div class="kpi-head"><span>Debt-to-Asset Ratio</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-percent"></i></span></div>
         <div class="kpi-value">{{ overview.debt_ratio }}%</div>
-        <div class="kpi-foot">Lower ratio indicates stronger solvency</div>
+        <div class="kpi-foot">Tracked portfolios: {{ currency_symbol }}{{ "{:,.2f}".format(overview.tracked_investments + overview.tracked_cash) }}</div>
     </article>
 </section>
+
+{% if overview.tracked_portfolios %}
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Tracked Investment Portfolios (Ledger Source of Truth)</h2>
+            <p class="muted">Automatically included in Total Assets above without duplicating manual accounts</p>
+        </div>
+        <a href="{{ url_for('wealth_page') }}" class="text-link">Manage Portfolios &rarr;</a>
+    </div>
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr>
+                    <th>Portfolio</th>
+                    <th class="num">Investments Value</th>
+                    <th class="num">Portfolio Cash</th>
+                    <th class="num">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tp in overview.tracked_portfolios %}
+                <tr>
+                    <td data-label="Portfolio"><strong>{{ tp.name }}</strong> ({{ tp.currency }})</td>
+                    <td data-label="Investments Value" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(tp.investments_value) }}</td>
+                    <td data-label="Portfolio Cash" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(tp.cash_balance) }}</td>
+                    <td data-label="Total" class="num"><strong>{{ currency_symbol }}{{ "{:,.2f}".format(tp.total_value) }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
 
 <section class="grid-2-asym">
     <article class="panel">

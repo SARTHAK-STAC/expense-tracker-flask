@@ -95,6 +95,8 @@ from services.subscriptions import (
     get_user_entitlements,
     has_entitlement,
 )
+from services.wealth import compute_wealth_dashboard
+from wealth_routes import register_wealth_routes
 
 
 ALLOWED_TYPES = ("Income", "Expense")
@@ -730,7 +732,7 @@ def register_routes(app):
             currency_code=cur_code,
         )
         recurring_overview = compute_recurring_overview(recurring, currency_code=cur_code)
-        nw_overview = compute_net_worth_overview(nw_accounts, nw_snaps)
+        nw_overview = compute_net_worth_overview(nw_accounts, nw_snaps, user_id=user_id)
         category_colors = [
             color_map.get(c, "#6366f1") for c in metrics["category_labels"]
         ]
@@ -1151,7 +1153,7 @@ def register_routes(app):
             .order_by(NetWorthSnapshot.month.asc())
             .all()
         )
-        overview = compute_net_worth_overview(accounts, snapshots)
+        overview = compute_net_worth_overview(accounts, snapshots, user_id=user_id)
 
         return render_template(
             "net_worth.html",
@@ -1167,16 +1169,21 @@ def register_routes(app):
     @login_required
     @require_entitlement("pro_investment_analytics")
     def investment_analytics_page():
-        user_id = session["user_id"]
+        user = g.current_user
+        user_id = user.id
         accounts = NetWorthAccount.query.filter_by(user_id=user_id).all()
         snapshots = (
             NetWorthSnapshot.query.filter_by(user_id=user_id)
             .order_by(NetWorthSnapshot.month.asc())
             .all()
         )
-        overview = compute_net_worth_overview(accounts, snapshots)
+        overview = compute_net_worth_overview(accounts, snapshots, user_id=user_id)
+        wealth_dash = compute_wealth_dashboard(
+            user_id=user_id, user_currency=user.currency or "INR"
+        )
         investment_accounts = [a for a in overview["assets"] if a.bucket == "Investments"]
-        total_inv = round(sum(float(a.balance or 0.0) for a in investment_accounts), 2)
+        manual_inv = sum(float(a.balance or 0.0) for a in investment_accounts)
+        total_inv = round(manual_inv + overview["tracked_investments"], 2)
         inv_share = (
             round((total_inv / overview["total_assets"]) * 100, 1)
             if overview["total_assets"] > 0
@@ -1184,8 +1191,9 @@ def register_routes(app):
         )
         return render_template(
             "investment_analytics.html",
-            active_page="net_worth",
+            active_page="wealth",
             overview=overview,
+            wealth_dash=wealth_dash,
             investment_accounts=investment_accounts,
             total_investments=total_inv,
             investment_share_pct=inv_share,
@@ -2056,3 +2064,5 @@ def register_routes(app):
                 "reason": reason,
             }
         )
+
+    register_wealth_routes(app, login_required, require_entitlement)

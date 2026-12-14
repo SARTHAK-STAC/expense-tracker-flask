@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Edit Investment Transaction · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Investment Ledger #{{ txn.id }}</span>
+        <h1>Edit Investment Transaction</h1>
+    </div>
+    <a href="{{ url_for('wealth_transactions_page') }}" class="btn btn-secondary">Back to Ledger</a>
+</div>
+
+<section class="panel narrow-panel">
+    <form action="{{ url_for('edit_investment_transaction', id=txn.id) }}" method="POST" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row-2">
+            <div class="field">
+                <label for="et-type">Transaction Type</label>
+                <select id="et-type" name="txn_type">
+                    {% for tt in txn_types %}
+                        <option value="{{ tt }}" {% if txn.txn_type == tt %}selected{% endif %}>{{ tt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="et-date">Date</label>
+                <input id="et-date" type="date" name="txn_date" value="{{ txn.txn_date }}" required>
+            </div>
+        </div>
+
+        <div class="row-2">
+            <div class="field">
+                <label for="et-port">Portfolio</label>
+                <select id="et-port" name="portfolio_id">
+                    {% for p in portfolios %}
+                        <option value="{{ p.id }}" {% if txn.portfolio_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="et-asset">Asset</label>
+                <select id="et-asset" name="asset_id">
+                    <option value="">-- Portfolio Cash --</option>
+                    {% for a in all_assets %}
+                        <option value="{{ a.id }}" {% if txn.asset_id == a.id %}selected{% endif %}>{{ a.symbol }} — {{ a.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="row-2">
+            <div class="field">
+                <label for="et-units">Units</label>
+                <input id="et-units" type="number" step="0.000001" min="0.000001" name="units" value="{{ txn.units }}" required>
+            </div>
+            <div class="field">
+                <label for="et-price">Price / Amount</label>
+                <input id="et-price" type="number" step="0.0001" min="0.0001" name="price_per_unit" value="{{ txn.price_per_unit }}" required>
+            </div>
+        </div>
+
+        <div class="row-2">
+            <div class="field">
+                <label for="et-fees">Brokerage Fees</label>
+                <input id="et-fees" type="number" step="0.01" min="0" name="fees" value="{{ txn.fees }}">
+            </div>
+            <div class="field">
+                <label for="et-taxes">Taxes &amp; Charges</label>
+                <input id="et-taxes" type="number" step="0.01" min="0" name="taxes" value="{{ txn.taxes }}">
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="et-notes">Notes</label>
+            <input id="et-notes" type="text" name="notes" value="{{ txn.notes }}" maxlength="200">
+        </div>
+
+        <div class="row-actions end">
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

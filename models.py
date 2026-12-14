@@ -53,6 +53,22 @@ LIABILITY_BUCKETS = (
 
 ALL_NET_WORTH_BUCKETS = ASSET_BUCKETS + LIABILITY_BUCKETS
 
+INVESTMENT_ASSET_TYPES = (
+    "Stock",
+    "Mutual Fund",
+    "ETF",
+    "Index Fund",
+    "Other",
+)
+
+INVESTMENT_TXN_TYPES = (
+    "BUY",
+    "SELL",
+    "DEPOSIT",
+    "WITHDRAW",
+    "DIVIDEND",
+)
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -295,6 +311,93 @@ class NetWorthSnapshot(db.Model):
     )
 
 
+class Portfolio(db.Model):
+    __tablename__ = "portfolio"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    description = db.Column(db.String(200), nullable=False, default="")
+    base_currency = db.Column(db.String(10), nullable=False, default="INR")
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+
+    __table_args__ = (
+        db.UniqueConstraint("user_id", "name", name="uq_user_portfolio_name"),
+    )
+
+
+class InvestmentAsset(db.Model):
+    __tablename__ = "investment_asset"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    portfolio_id = db.Column(
+        db.Integer, db.ForeignKey("portfolio.id"), nullable=False, index=True
+    )
+    symbol = db.Column(db.String(40), nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    asset_type = db.Column(db.String(30), nullable=False, default="Stock")
+    exchange = db.Column(db.String(30), nullable=False, default="NSE")
+    currency = db.Column(db.String(10), nullable=False, default="INR")
+    isin = db.Column(db.String(30), nullable=True)
+    manual_price = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=True)
+    manual_price_updated_at = db.Column(db.String(40), nullable=True)
+    notes = db.Column(db.String(200), nullable=False, default="")
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+
+    __table_args__ = (
+        db.UniqueConstraint("portfolio_id", "symbol", name="uq_portfolio_asset_symbol"),
+        db.Index("ix_inv_asset_user_port", "user_id", "portfolio_id"),
+    )
+
+
+class InvestmentTransaction(db.Model):
+    __tablename__ = "investment_transaction"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    portfolio_id = db.Column(
+        db.Integer, db.ForeignKey("portfolio.id"), nullable=False, index=True
+    )
+    asset_id = db.Column(
+        db.Integer, db.ForeignKey("investment_asset.id"), nullable=True, index=True
+    )
+    txn_type = db.Column(db.String(20), nullable=False)  # BUY | SELL | DEPOSIT | WITHDRAW | DIVIDEND
+    units = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False, default=0)
+    price_per_unit = db.Column(
+        db.Numeric(18, 6, asdecimal=True), nullable=False, default=0
+    )
+    fees = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
+    taxes = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
+    txn_date = db.Column(db.String(20), nullable=False, index=True)
+    notes = db.Column(db.String(200), nullable=False, default="")
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+
+    __table_args__ = (
+        db.Index("ix_inv_txn_user_asset_date", "user_id", "asset_id", "txn_date"),
+        db.Index("ix_inv_txn_user_port_date", "user_id", "portfolio_id", "txn_date"),
+    )
+
+
+class MarketPriceCache(db.Model):
+    __tablename__ = "market_price_cache"
+
+    id = db.Column(db.Integer, primary_key=True)
+    symbol = db.Column(db.String(40), nullable=False)
+    exchange = db.Column(db.String(30), nullable=False, default="GLOBAL")
+    currency = db.Column(db.String(10), nullable=False, default="INR")
+    price = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False)
+    source = db.Column(db.String(60), nullable=False)
+    as_of = db.Column(db.String(40), nullable=False)
+    fetched_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+    history_json = db.Column(db.Text, nullable=False, default="[]")
+
+    __table_args__ = (
+        db.UniqueConstraint("symbol", "exchange", name="uq_market_symbol_exchange"),
+        db.Index("ix_market_symbol", "symbol", "exchange"),
+    )
+
+
 def _seed_plans():
     """Idempotently ensure Free and Pro plan definitions exist."""
     plans_data = [
@@ -404,6 +507,10 @@ def ensure_schema():
         "CREATE INDEX IF NOT EXISTS ix_rec_user_due ON recurring_payment (user_id, next_due_date)",
         "CREATE INDEX IF NOT EXISTS ix_nw_acc_user_kind ON net_worth_account (user_id, kind)",
         "CREATE INDEX IF NOT EXISTS ix_nw_snap_user_month ON net_worth_snapshot (user_id, month)",
+        "CREATE INDEX IF NOT EXISTS ix_inv_asset_user_port ON investment_asset (user_id, portfolio_id)",
+        "CREATE INDEX IF NOT EXISTS ix_inv_txn_user_asset_date ON investment_transaction (user_id, asset_id, txn_date)",
+        "CREATE INDEX IF NOT EXISTS ix_inv_txn_user_port_date ON investment_transaction (user_id, portfolio_id, txn_date)",
+        "CREATE INDEX IF NOT EXISTS ix_market_symbol ON market_price_cache (symbol, exchange)",
     )
     for ddl in index_ddls:
         db.session.execute(text(ddl))

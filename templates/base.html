@@ -84,6 +84,14 @@
             </a>
 
             <span class="nav-group-label">Wealth</span>
+            <a href="{{ url_for('wealth_page') }}" class="nav-item {% if active_page == 'wealth' %}active{% endif %}">
+                <i class="fa-solid fa-chart-line fa-fw"></i>
+                <span>Portfolios</span>
+            </a>
+            <a href="{{ url_for('wealth_transactions_page') }}" class="nav-item {% if active_page == 'wealth_ledger' %}active{% endif %}">
+                <i class="fa-solid fa-book fa-fw"></i>
+                <span>Investment ledger</span>
+            </a>
             <a href="{{ url_for('net_worth_page') }}" class="nav-item {% if active_page == 'net_worth' %}active{% endif %}">
                 <i class="fa-solid fa-landmark fa-fw"></i>
                 <span>Net worth</span>

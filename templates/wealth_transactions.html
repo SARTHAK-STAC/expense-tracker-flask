@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Investment Ledger · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Wealth Ledger</span>
+        <h1>Investment Transactions</h1>
+    </div>
+    <a href="{{ url_for('wealth_page', portfolio_id=selected_portfolio_id) }}" class="btn btn-secondary">&larr; Back to Portfolios</a>
+</div>
+
+<section class="panel">
+    <form method="GET" action="{{ url_for('wealth_transactions_page') }}" class="form-grid">
+        <div class="field">
+            <label for="wl-port">Portfolio</label>
+            <select id="wl-port" name="portfolio_id">
+                <option value="">All Portfolios</option>
+                {% for p in dash.portfolios %}
+                    <option value="{{ p.id }}" {% if selected_portfolio_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="wl-asset">Asset</label>
+            <select id="wl-asset" name="asset_id">
+                <option value="">All Assets</option>
+                {% for a in all_assets %}
+                    <option value="{{ a.id }}" {% if selected_asset_id == a.id %}selected{% endif %}>{{ a.symbol }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="wl-type">Type</label>
+            <select id="wl-type" name="txn_type">
+                <option value="">All Types</option>
+                {% for tt in txn_types %}
+                    <option value="{{ tt }}" {% if selected_txn_type == tt %}selected{% endif %}>{{ tt }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary btn-block">Filter Ledger</button>
+        </div>
+    </form>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Transaction History ({{ ledger|length }})</h2>
+            <p class="muted">Partial sales, fees, taxes, and cash deposits tracked separately</p>
+        </div>
+    </div>
+
+    {% if ledger %}
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Asset</th>
+                    <th class="num">Units</th>
+                    <th class="num">Price</th>
+                    <th class="num">Fees + Taxes</th>
+                    <th class="num">Net Value</th>
+                    <th>Notes</th>
+                    <th class="actions-col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in ledger %}
+                {% set asset_obj = asset_map.get(t.asset_id) %}
+                {% set charges = (t.fees or 0) + (t.taxes or 0) %}
+                {% set gross = (t.units or 0) * (t.price_per_unit or 0) %}
+                <tr>
+                    <td data-label="Date">{{ t.txn_date }}</td>
+                    <td data-label="Type">
+                        <span class="pill {% if t.txn_type in ('BUY', 'DEPOSIT', 'DIVIDEND') %}pill-success{% else %}pill-danger{% endif %}">{{ t.txn_type }}</span>
+                    </td>
+                    <td data-label="Asset"><strong>{{ asset_obj.symbol if asset_obj else 'Portfolio Cash' }}</strong></td>
+                    <td data-label="Units" class="num">{{ "{:,.4f}".format(t.units) }}</td>
+                    <td data-label="Price" class="num">{{ fmt_money(t.price_per_unit) }}</td>
+                    <td data-label="Fees + Taxes" class="num">{{ fmt_money(charges) }}</td>
+                    <td data-label="Net Value" class="num"><strong>{{ fmt_money(gross + charges if t.txn_type == 'BUY' else gross - charges) }}</strong></td>
+                    <td data-label="Notes">{{ t.notes or '—' }}</td>
+                    <td data-label="Actions" class="actions-col">
+                        <div class="row-actions">
+                            <a href="{{ url_for('edit_investment_transaction', id=t.id) }}" class="icon-btn" title="Edit"><i class="fa-solid fa-pen"></i></a>
+                            <form action="{{ url_for('delete_investment_transaction', id=t.id) }}" method="POST" onsubmit="return confirm('Delete this investment transaction?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="icon-btn danger-ghost" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state compact"><p>No investment transactions match your filters.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

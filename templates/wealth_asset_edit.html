@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Edit Asset · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Portfolio Holding</span>
+        <h1>Edit {{ asset.symbol }}</h1>
+    </div>
+    <a href="{{ url_for('wealth_page', portfolio_id=asset.portfolio_id) }}" class="btn btn-secondary">Back to Portfolio</a>
+</div>
+
+<section class="panel narrow-panel">
+    <form action="{{ url_for('edit_investment_asset', id=asset.id) }}" method="POST" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field">
+            <label for="ea-name">Asset Name</label>
+            <input id="ea-name" type="text" name="name" value="{{ asset.name }}" maxlength="120" required>
+        </div>
+        <div class="row-3">
+            <div class="field">
+                <label for="ea-type">Type</label>
+                <select id="ea-type" name="asset_type">
+                    {% for at in asset_types %}
+                        <option value="{{ at }}" {% if asset.asset_type == at %}selected{% endif %}>{{ at }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="ea-ex">Exchange</label>
+                <input id="ea-ex" type="text" name="exchange" value="{{ asset.exchange }}" maxlength="30">
+            </div>
+            <div class="field">
+                <label for="ea-cur">Currency</label>
+                <select id="ea-cur" name="currency">
+                    {% for code in supported_currencies.keys() %}
+                        <option value="{{ code }}" {% if asset.currency == code %}selected{% endif %}>{{ code }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="row-2">
+            <div class="field">
+                <label for="ea-isin">ISIN (optional)</label>
+                <input id="ea-isin" type="text" name="isin" value="{{ asset.isin or '' }}" maxlength="30">
+            </div>
+            <div class="field">
+                <label for="ea-notes">Notes</label>
+                <input id="ea-notes" type="text" name="notes" value="{{ asset.notes }}" maxlength="200">
+            </div>
+        </div>
+        <div class="row-actions end">
+            <button type="submit" class="btn btn-primary">Save Asset</button>
+        </div>
+    </form>
+</section>
+{% endblock %}

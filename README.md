@@ -18,9 +18,10 @@ Brand identity is fully configurable via `APP_NAME` and `APP_TAGLINE` environmen
 
 - **`app.py`**: Application factory (`create_app`), environment configuration selection (`DevelopmentConfig`, `TestingConfig`, `ProductionConfig`), structured JSON logging, centralized error handlers (`400`, `403`, `404`, `429`, `500`), and `/health` + `/health/db` endpoints.
 - **`config.py`**: Environment-driven configuration, `postgres://` → `postgresql://` URL normalization, connection pooling options for PostgreSQL, HTTPS cookie flags, and production secret validation.
-- **`models.py`**: Multi-tenant SQLAlchemy models (`User`, `UserSession`, `AuthToken`, `Plan`, `Subscription`, `SubscriptionEvent`, `Transaction`, `Category`, `Budget`, `Goal`, `RecurringPayment`, `NetWorthAccount`, `NetWorthSnapshot`) with composite indexes and cross-dialect schema migrations.
-- **`routes.py`**: Authentication & recovery, step-by-step onboarding, dashboard, cashflow/ledger, recurring payments, budgets, goals, financial calendar, net worth, analytics, reports, account/privacy controls, and server-side `@require_entitlement(...)` gating.
+- **`models.py`**: Multi-tenant SQLAlchemy models (`User`, `UserSession`, `AuthToken`, `Plan`, `Subscription`, `SubscriptionEvent`, `Transaction`, `Category`, `Budget`, `Goal`, `RecurringPayment`, `NetWorthAccount`, `NetWorthSnapshot`, `Portfolio`, `InvestmentAsset`, `InvestmentTransaction`, `MarketPriceCache`) with `Decimal`-safe `Numeric` precision, composite indexes, and cross-dialect schema migrations.
+- **`routes.py` & `wealth_routes.py`**: Authentication & recovery, onboarding, dashboard, cashflow/ledger, recurring payments, budgets, goals, financial calendar, wealth portfolios & investment ledger, net worth, analytics, reports, account/privacy controls, and server-side `@require_entitlement(...)` gating.
 - **`services/`**:
+  - `wealth.py` & `market_data.py`: `Decimal`-safe Weighted Average Cost (WAC) cost-basis engine, realized/unrealized P&L, XIRR/CAGR analytics, AI context builder, and provider-independent market data caching with stale-price flagging.
   - `auth_service.py`: Expiring SHA-256 verification/reset tokens, tracked `UserSession` expiry & revocation, brute-force login lockout, and atomic single-user account deletion.
   - `mailer.py`: Configurable SMTP mailer with explicit `dev` / `memory` outbox backends (never pretends external email delivery when SMTP credentials are absent).
   - `subscriptions.py` & `payment_providers.py`: Free/Pro plan entitlements, subscription history, expiration handling, and Razorpay/Stripe adapter interfaces.
@@ -100,6 +101,18 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 | `MAIL_SERVER` / `MAIL_PORT` | For SMTP | `""` / `587` | SMTP server configuration |
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | For SMTP | `""` | SMTP credentials |
 | `OPENAI_API_KEY` | No | `""` | Optional AI advisor key (Pro feature) |
+| `MARKET_DATA_PROVIDER` | No | `manual` | `manual` (offline default) or `yahoo` (optional HTTP adapter) |
+| `MARKET_CACHE_TTL_MINUTES` | No | `60` | Minutes before a cached quote is marked `Stale` |
+
+---
+
+## Wealth Management & Calculation Methodology
+
+- **Cost Basis (Weighted Average Cost)**: Acquisition brokerage fees and taxes are capitalized into the holding's cost basis (`units * price + fees + taxes`). Partial sales deduct proportionate average cost and subtract sale fees/taxes from proceeds to compute realized gains/losses.
+- **Cash Pool Separation**: `DEPOSIT` and `WITHDRAW` entries track uninvested portfolio cash separately and are never counted as investment returns.
+- **XIRR & Returns**: XIRR solves annualized internal rate of return over dated cashflows (`BUY` outflows, `SELL`/`DIVIDEND` inflows, and priced terminal value) using Newton-Raphson with bisection fallback.
+- **Market Data & Stale Protection**: External quotes are cached in `market_price_cache` with timestamps and source attribution. Quotes older than `MARKET_CACHE_TTL_MINUTES` are explicitly flagged `Stale`, and unpriced holdings are excluded from market valuation rather than fabricating prices.
+- **Net Worth Single Source of Truth**: Tracked investment portfolios automatically feed into Net Worth under `Investments` / `Cash` without duplicating manual `NetWorthAccount` entries.
 
 ---
 

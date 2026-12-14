@@ -1,28 +1,84 @@
 from collections import defaultdict
 from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP
 
 from models import (
     ASSET_BUCKETS,
     LIABILITY_BUCKETS,
     NetWorthSnapshot,
+    Portfolio,
     db,
 )
+from services.wealth import ZERO, compute_wealth_dashboard, q_money, q_pct, to_decimal
 
 
-def compute_net_worth_overview(accounts, snapshots):
-    """Calculate Net Worth = Total Assets - Total Liabilities and historical trends."""
-    total_assets = 0.0
-    total_liabilities = 0.0
-    asset_breakdown = defaultdict(float)
-    liability_breakdown = defaultdict(float)
+def _compute_tracked_portfolios_summary(user_id: int | None) -> dict:
+    """Compute authoritative valuations from Investment Ledger (single source of truth)."""
+    if not user_id:
+        return {
+            "portfolios": [],
+            "tracked_investments": ZERO,
+            "tracked_cash": ZERO,
+        }
+
+    portfolios = (
+        Portfolio.query.filter_by(user_id=user_id).order_by(Portfolio.name.asc()).all()
+    )
+    if not portfolios:
+        return {
+            "portfolios": [],
+            "tracked_investments": ZERO,
+            "tracked_cash": ZERO,
+        }
+
+    rows = []
+    total_inv = ZERO
+    total_cash = ZERO
+    for port in portfolios:
+        dash = compute_wealth_dashboard(user_id, portfolio_id=port.id)
+        inv_val = dash["total_portfolio_value"]
+        cash_val = max(ZERO, dash["portfolio_cash_balance"])
+        total_inv += inv_val
+        total_cash += cash_val
+        rows.append(
+            {
+                "id": port.id,
+                "name": port.name,
+                "currency": port.base_currency,
+                "investments_value": float(inv_val),
+                "cash_balance": float(cash_val),
+                "total_value": float(q_money(inv_val + cash_val)),
+                "unpriced_count": dash["unpriced_count"],
+                "stale_count": dash["stale_count"],
+            }
+        )
+
+    return {
+        "portfolios": rows,
+        "tracked_investments": q_money(total_inv),
+        "tracked_cash": q_money(total_cash),
+    }
+
+
+def compute_net_worth_overview(accounts, snapshots, user_id: int | None = None):
+    """Calculate Net Worth = Total Assets - Total Liabilities using Decimal precision."""
+    if user_id is None and accounts:
+        user_id = accounts[0].user_id
+
+    tracked = _compute_tracked_portfolios_summary(user_id)
+
+    manual_assets = ZERO
+    total_liabilities = ZERO
+    asset_breakdown = defaultdict(Decimal)
+    liability_breakdown = defaultdict(Decimal)
 
     assets_list = []
     liabilities_list = []
 
     for acc in accounts:
-        bal = round(float(acc.balance or 0.0), 2)
+        bal = q_money(to_decimal(acc.balance))
         if acc.kind == "Asset":
-            total_assets += bal
+            manual_assets += bal
             asset_breakdown[acc.bucket] += bal
             assets_list.append(acc)
         else:
@@ -30,34 +86,68 @@ def compute_net_worth_overview(accounts, snapshots):
             liability_breakdown[acc.bucket] += bal
             liabilities_list.append(acc)
 
-    total_assets = round(total_assets, 2)
-    total_liabilities = round(total_liabilities, 2)
-    net_worth = round(total_assets - total_liabilities, 2)
+    manual_investments = asset_breakdown.get("Investments", ZERO)
+    tracked_investments = tracked["tracked_investments"]
+    tracked_cash = tracked["tracked_cash"]
 
-    debt_ratio = (
-        round((total_liabilities / total_assets) * 100, 1)
-        if total_assets > 0
-        else (100.0 if total_liabilities > 0 else 0.0)
-    )
+    if tracked_investments > ZERO:
+        asset_breakdown["Investments"] += tracked_investments
+    if tracked_cash > ZERO:
+        asset_breakdown["Cash"] += tracked_cash
+
+    total_assets = q_money(manual_assets + tracked_investments + tracked_cash)
+    total_liabilities = q_money(total_liabilities)
+    net_worth = q_money(total_assets - total_liabilities)
+
+    if total_assets > ZERO:
+        debt_ratio = float(
+            (total_liabilities / total_assets * Decimal("100")).quantize(
+                Decimal("0.1"), rounding=ROUND_HALF_UP
+            )
+        )
+        total_inv_all = manual_investments + tracked_investments
+        total_cash_all = (
+            asset_breakdown.get("Cash", ZERO)
+            + asset_breakdown.get("Bank Balance", ZERO)
+            + asset_breakdown.get("Savings", ZERO)
+        )
+        investment_allocation_pct = float(
+            (total_inv_all / total_assets * Decimal("100")).quantize(
+                Decimal("0.1"), rounding=ROUND_HALF_UP
+            )
+        )
+        cash_allocation_pct = float(
+            (total_cash_all / total_assets * Decimal("100")).quantize(
+                Decimal("0.1"), rounding=ROUND_HALF_UP
+            )
+        )
+    else:
+        debt_ratio = 100.0 if total_liabilities > ZERO else 0.0
+        investment_allocation_pct = 0.0
+        cash_allocation_pct = 0.0
 
     sorted_snaps = sorted(snapshots, key=lambda s: s.month)
     monthly_change = None
     monthly_change_pct = None
     if len(sorted_snaps) >= 2:
-        prev_nw = float(sorted_snaps[-2].net_worth or 0.0)
-        cur_nw = float(sorted_snaps[-1].net_worth or 0.0)
-        monthly_change = round(cur_nw - prev_nw, 2)
-        if prev_nw != 0:
-            monthly_change_pct = round(((cur_nw - prev_nw) / abs(prev_nw)) * 100, 1)
+        prev_nw = to_decimal(sorted_snaps[-2].net_worth)
+        cur_nw = to_decimal(sorted_snaps[-1].net_worth)
+        monthly_change = float(q_money(cur_nw - prev_nw))
+        if prev_nw != ZERO:
+            monthly_change_pct = float(
+                ((cur_nw - prev_nw) / abs(prev_nw) * Decimal("100")).quantize(
+                    Decimal("0.1"), rounding=ROUND_HALF_UP
+                )
+            )
 
-    asset_chart_labels = [b for b in ASSET_BUCKETS if asset_breakdown.get(b, 0.0) > 0]
-    asset_chart_values = [round(asset_breakdown[b], 2) for b in asset_chart_labels]
+    asset_chart_labels = [b for b in ASSET_BUCKETS if asset_breakdown.get(b, ZERO) > ZERO]
+    asset_chart_values = [float(q_money(asset_breakdown[b])) for b in asset_chart_labels]
 
     liability_chart_labels = [
-        b for b in LIABILITY_BUCKETS if liability_breakdown.get(b, 0.0) > 0
+        b for b in LIABILITY_BUCKETS if liability_breakdown.get(b, ZERO) > ZERO
     ]
     liability_chart_values = [
-        round(liability_breakdown[b], 2) for b in liability_chart_labels
+        float(q_money(liability_breakdown[b])) for b in liability_chart_labels
     ]
 
     trend_labels = []
@@ -68,10 +158,19 @@ def compute_net_worth_overview(accounts, snapshots):
             trend_labels.append(s.month)
 
     return {
-        "total_assets": total_assets,
-        "total_liabilities": total_liabilities,
-        "net_worth": net_worth,
+        "total_assets": float(total_assets),
+        "manual_assets": float(q_money(manual_assets)),
+        "tracked_investments": float(tracked_investments),
+        "tracked_cash": float(tracked_cash),
+        "tracked_portfolios": tracked["portfolios"],
+        "has_manual_and_tracked_investments": bool(
+            manual_investments > ZERO and tracked_investments > ZERO
+        ),
+        "total_liabilities": float(total_liabilities),
+        "net_worth": float(net_worth),
         "debt_ratio": debt_ratio,
+        "investment_allocation_pct": investment_allocation_pct,
+        "cash_allocation_pct": cash_allocation_pct,
         "monthly_change": monthly_change,
         "monthly_change_pct": monthly_change_pct,
         "assets": assets_list,
@@ -91,31 +190,36 @@ def compute_net_worth_overview(accounts, snapshots):
 
 
 def upsert_current_snapshot(user_id: int, accounts, month_str: str | None = None):
-    """Persist or update the NetWorthSnapshot for the given YYYY-MM month."""
+    """Persist or update the NetWorthSnapshot including tracked portfolio valuations."""
     target_month = month_str or date.today().strftime("%Y-%m")
-    total_assets = round(
-        sum(float(a.balance or 0.0) for a in accounts if a.kind == "Asset"), 2
+    tracked = _compute_tracked_portfolios_summary(user_id)
+
+    manual_assets = sum(
+        (to_decimal(a.balance) for a in accounts if a.kind == "Asset"), ZERO
     )
-    total_liabilities = round(
-        sum(float(a.balance or 0.0) for a in accounts if a.kind == "Liability"), 2
+    total_assets = q_money(
+        manual_assets + tracked["tracked_investments"] + tracked["tracked_cash"]
     )
-    net_worth = round(total_assets - total_liabilities, 2)
+    total_liabilities = q_money(
+        sum((to_decimal(a.balance) for a in accounts if a.kind == "Liability"), ZERO)
+    )
+    net_worth = q_money(total_assets - total_liabilities)
 
     snap = NetWorthSnapshot.query.filter_by(
         user_id=user_id, month=target_month
     ).first()
     if snap:
-        snap.total_assets = total_assets
-        snap.total_liabilities = total_liabilities
-        snap.net_worth = net_worth
+        snap.total_assets = float(total_assets)
+        snap.total_liabilities = float(total_liabilities)
+        snap.net_worth = float(net_worth)
         snap.recorded_at = date.today().strftime("%Y-%m-%d")
     else:
         snap = NetWorthSnapshot(
             user_id=user_id,
             month=target_month,
-            total_assets=total_assets,
-            total_liabilities=total_liabilities,
-            net_worth=net_worth,
+            total_assets=float(total_assets),
+            total_liabilities=float(total_liabilities),
+            net_worth=float(net_worth),
         )
         db.session.add(snap)
 
