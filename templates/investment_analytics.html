@@ -20,14 +20,14 @@
         <div class="kpi-foot">{{ investment_share_pct }}% of total assets</div>
     </article>
     <article class="kpi-card">
-        <div class="kpi-head"><span>Portfolio XIRR</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-percent"></i></span></div>
+        <div class="kpi-head"><span>Portfolio XIRR &amp; TWR</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-percent"></i></span></div>
         <div class="kpi-value">{% if wealth_dash.xirr_pct is not none %}{{ wealth_dash.xirr_pct }}%{% else %}N/A{% endif %}</div>
-        <div class="kpi-foot">Absolute return: {{ wealth_dash.absolute_return_pct }}%{% if wealth_dash.annualized_return_pct is not none %} · CAGR: {{ wealth_dash.annualized_return_pct }}%{% endif %}</div>
+        <div class="kpi-foot">TWR: {% if wealth_dash.twr_pct is not none %}{{ wealth_dash.twr_pct }}%{% else %}N/A{% endif %} · Abs: {{ wealth_dash.absolute_return_pct }}%{% if wealth_dash.annualized_return_pct is not none %} · CAGR: {{ wealth_dash.annualized_return_pct }}%{% endif %}</div>
     </article>
     <article class="kpi-card">
-        <div class="kpi-head"><span>Realized / Unrealized Gains</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span></div>
+        <div class="kpi-head"><span>Gains &amp; Investment Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span></div>
         <div class="kpi-value">{{ fmt_money(wealth_dash.overall_gain) }}</div>
-        <div class="kpi-foot">Realized: {{ fmt_money(wealth_dash.total_realized_gain) }} · Unrealized: {{ fmt_money(wealth_dash.total_unrealized_gain) }}</div>
+        <div class="kpi-foot">Realized: {{ fmt_money(wealth_dash.total_realized_gain) }} · Income: {{ fmt_money(wealth_dash.total_investment_income) }}{% if wealth_dash.total_tds > 0 %} (TDS: {{ fmt_money(wealth_dash.total_tds) }}){% endif %}</div>
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Total Net Worth</span><span class="kpi-icon"><i class="fa-solid fa-landmark"></i></span></div>
@@ -67,6 +67,10 @@
             {% endfor %}
         </ul>
         <p class="muted">{{ wealth_dash.methodology }}</p>
+        <div class="row-actions" style="margin-top:12px">
+            <a href="{{ url_for('wealth_ai_context') }}" class="btn btn-secondary btn-sm" target="_blank">AI Context JSON</a>
+            <a href="{{ url_for('api_pro_wealth_metrics') }}" class="btn btn-secondary btn-sm" target="_blank">Pro Metrics API</a>
+        </div>
     </article>
 </section>
 

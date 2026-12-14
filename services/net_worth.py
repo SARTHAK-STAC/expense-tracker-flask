@@ -12,7 +12,9 @@ from models import (
 from services.wealth import ZERO, compute_wealth_dashboard, q_money, q_pct, to_decimal
 
 
-def _compute_tracked_portfolios_summary(user_id: int | None) -> dict:
+def _compute_tracked_portfolios_summary(
+    user_id: int | None, user_currency: str = "INR"
+) -> dict:
     """Compute authoritative valuations from Investment Ledger (single source of truth)."""
     if not user_id:
         return {
@@ -35,7 +37,9 @@ def _compute_tracked_portfolios_summary(user_id: int | None) -> dict:
     total_inv = ZERO
     total_cash = ZERO
     for port in portfolios:
-        dash = compute_wealth_dashboard(user_id, portfolio_id=port.id)
+        dash = compute_wealth_dashboard(
+            user_id, portfolio_id=port.id, user_currency=user_currency
+        )
         inv_val = dash["total_portfolio_value"]
         cash_val = max(ZERO, dash["portfolio_cash_balance"])
         total_inv += inv_val
@@ -60,12 +64,14 @@ def _compute_tracked_portfolios_summary(user_id: int | None) -> dict:
     }
 
 
-def compute_net_worth_overview(accounts, snapshots, user_id: int | None = None):
+def compute_net_worth_overview(
+    accounts, snapshots, user_id: int | None = None, user_currency: str = "INR"
+):
     """Calculate Net Worth = Total Assets - Total Liabilities using Decimal precision."""
     if user_id is None and accounts:
         user_id = accounts[0].user_id
 
-    tracked = _compute_tracked_portfolios_summary(user_id)
+    tracked = _compute_tracked_portfolios_summary(user_id, user_currency=user_currency)
 
     manual_assets = ZERO
     total_liabilities = ZERO
@@ -157,6 +163,21 @@ def compute_net_worth_overview(accounts, snapshots, user_id: int | None = None):
         except ValueError:
             trend_labels.append(s.month)
 
+    reconciliation_issues = []
+    if manual_investments > ZERO and tracked_investments > ZERO:
+        reconciliation_issues.append(
+            "Manual 'Investments' accounts and tracked Portfolios both have balances. Verify they represent distinct holdings."
+        )
+    for tp in tracked["portfolios"]:
+        if tp["unpriced_count"] > 0:
+            reconciliation_issues.append(
+                f"Portfolio '{tp['name']}' has {tp['unpriced_count']} unpriced holding(s) excluded from Net Worth."
+            )
+        if tp["stale_count"] > 0:
+            reconciliation_issues.append(
+                f"Portfolio '{tp['name']}' has {tp['stale_count']} holding(s) using stale cached prices."
+            )
+
     return {
         "total_assets": float(total_assets),
         "manual_assets": float(q_money(manual_assets)),
@@ -166,6 +187,7 @@ def compute_net_worth_overview(accounts, snapshots, user_id: int | None = None):
         "has_manual_and_tracked_investments": bool(
             manual_investments > ZERO and tracked_investments > ZERO
         ),
+        "reconciliation_issues": reconciliation_issues,
         "total_liabilities": float(total_liabilities),
         "net_worth": float(net_worth),
         "debt_ratio": debt_ratio,
@@ -189,10 +211,12 @@ def compute_net_worth_overview(accounts, snapshots, user_id: int | None = None):
     }
 
 
-def upsert_current_snapshot(user_id: int, accounts, month_str: str | None = None):
+def upsert_current_snapshot(
+    user_id: int, accounts, month_str: str | None = None, user_currency: str = "INR"
+):
     """Persist or update the NetWorthSnapshot including tracked portfolio valuations."""
     target_month = month_str or date.today().strftime("%Y-%m")
-    tracked = _compute_tracked_portfolios_summary(user_id)
+    tracked = _compute_tracked_portfolios_summary(user_id, user_currency=user_currency)
 
     manual_assets = sum(
         (to_decimal(a.balance) for a in accounts if a.kind == "Asset"), ZERO

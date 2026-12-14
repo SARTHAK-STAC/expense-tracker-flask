@@ -108,11 +108,19 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 
 ## Wealth Management & Calculation Methodology
 
-- **Cost Basis (Weighted Average Cost)**: Acquisition brokerage fees and taxes are capitalized into the holding's cost basis (`units * price + fees + taxes`). Partial sales deduct proportionate average cost and subtract sale fees/taxes from proceeds to compute realized gains/losses.
-- **Cash Pool Separation**: `DEPOSIT` and `WITHDRAW` entries track uninvested portfolio cash separately and are never counted as investment returns.
-- **XIRR & Returns**: XIRR solves annualized internal rate of return over dated cashflows (`BUY` outflows, `SELL`/`DIVIDEND` inflows, and priced terminal value) using Newton-Raphson with bisection fallback.
-- **Market Data & Stale Protection**: External quotes are cached in `market_price_cache` with timestamps and source attribution. Quotes older than `MARKET_CACHE_TTL_MINUTES` are explicitly flagged `Stale`, and unpriced holdings are excluded from market valuation rather than fabricating prices.
-- **Net Worth Single Source of Truth**: Tracked investment portfolios automatically feed into Net Worth under `Investments` / `Cash` without duplicating manual `NetWorthAccount` entries.
+- **10-Model Wealth Database (`models.py`)**:
+  - `InvestmentPortfolio` (table `portfolio`), `FinancialInstrument`, `InvestmentAsset`, `InvestmentTransaction`, `InvestmentLot`, `AssetPrice`, `AssetValuation`, `InvestmentIncome`, `FixedDepositDetails`, `BondDetails`, and `CorporateAction`, all stored using precision-safe `Numeric(..., asdecimal=True)` columns compatible with SQLite and PostgreSQL.
+  - **Canonical Instruments & SGB Rule**: Sovereign Gold Bonds (SGBs), mutual funds, stocks, and bonds deduplicate via canonical `FinancialInstrument` (keyed by ISIN, AMFI code, or symbol+exchange). SGBs appear in both **Bonds & SGBs** (`/wealth/bonds`, `/wealth?asset_class=Bonds`) and **Gold** (`/wealth?asset_class=Gold`) views while counting once in holdings and Net Worth.
+- **Cost Basis (FIFO Default + Configurable WAC)**: Acquisition brokerage fees and taxes are capitalized into purchase lot unit cost. Default `FIFO` consumes oldest `InvestmentLot` units chronologically on partial sales and computes remaining basis across open lots; portfolios can optionally be configured to `WAC` (Weighted Average Cost). Corporate actions (`SPLIT`, `BONUS`, `MERGER`, `CONSOLIDATION`) scale open lot units proportionally from `ex_date`.
+- **Audit-Safe Ledger Corrections**: Editing a recorded investment transaction never silently overwrites financial history; it marks the original entry `is_voided=True` and inserts a linked replacement referencing `parent_txn_id` with `correction_reason`.
+- **Income, Fixed Deposits & Bonds (Tax Separated)**: `DIVIDEND`, `INTEREST`, and `COUPON` payouts create separate `InvestmentIncome` records separating `gross_amount`, `tds_amount`, and `net_amount`. Fixed Deposits support `monthly`, `quarterly`, `half_yearly`, `yearly`, and `simple` accrual, cumulative vs. non-cumulative terms, projected maturity values, and premature closure overrides.
+- **XIRR, TWR & Period Views**: Supports `1m`, `3m`, `6m`, `1y`, `3y`, and `all` period filters; computes exact `Decimal`-converted Net Worth across multi-currency holdings; computes XIRR via Newton-Raphson + bisection and Time-Weighted Return (`TWR`) across `AssetValuation` snapshots adjusted for cashflows.
+- **India-First Market Data Engine (`services/market_data.py`)**:
+  - Mutual funds via AMFI NAV format (`AMFIMutualFundProvider`, `parse_amfi_nav_text`, `ingest_amfi_nav_text`).
+  - Equities/ETFs via optional external adapter (`YahooFinanceProvider`) with rate-limit cooldowns, offline manual fallback, and timestamped caching in `asset_price` + `market_price_cache`.
+  - Bonds via `RBIReferenceBondProvider` metadata + manual valuation fallback.
+  - Quotes older than `MARKET_CACHE_TTL_MINUTES` are flagged `Stale`; unpriced holdings are excluded from market valuation rather than fabricating prices.
+- **Net Worth Single Source of Truth**: Tracked investment portfolios feed directly into Net Worth under `Investments` / `Cash` with reconciliation warnings to avoid double-counting manual `NetWorthAccount` entries.
 
 ---
 
@@ -121,8 +129,8 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 - **Security**: Salted Werkzeug password hashing, single-use expiring SHA-256 verification/reset tokens, brute-force account lockout (`429`), tracked session expiry & remote session revocation, strict `user_id` isolation on all queries, CSRF validation on all `POST` requests, `HttpOnly`/`SameSite=Lax` cookies, atomic CSV row validation, and redacted structured JSON logs.
 - **Privacy & Data Control**: Downloadable account metadata (`/account/export-profile`), complete personal data archive (`/account/export-data`), retention policy settings, and password + `DELETE` confirmed single-user account deletion (`/account/delete`).
 - **Subscriptions (Freemium)**:
-  - **Free**: Expense/income tracking, basic budgets, savings goals, basic analytics, manual net worth, basic insights, calendar, CSV/JSON portability.
-  - **Pro**: Server-side enforced via `@require_entitlement(...)` on `/insights/ai-summary` (`pro_ai_insights`), `/api/pro/forecasts` (`pro_forecasts`), `/reports/detailed` (`pro_detailed_reports`), and `/wealth/investment-analytics` (`pro_investment_analytics`). Expired subscriptions automatically revert to Free. Live payment collection is not activated in Phase 3A.
+  - **Free**: Expense/income tracking, basic budgets, savings goals, basic analytics, manual net worth, basic insights, calendar, CSV/JSON portability, manual investment tracking, basic portfolio dashboard/allocation/history, manual FD & bond tracking.
+  - **Pro**: Server-side enforced via `@require_entitlement(...)` on `/insights/ai-summary` (`pro_ai_insights`), `/api/pro/forecasts` (`pro_forecasts`), `/reports/detailed` (`pro_detailed_reports`), `/wealth/investment-analytics` (`pro_investment_analytics`), `/api/pro/wealth-metrics` (`pro_wealth_twr_xirr`), and `/wealth/ai-context` (`pro_wealth_ai`). Expired subscriptions automatically revert to Free. Live payment collection is not activated.
 
 ---
 

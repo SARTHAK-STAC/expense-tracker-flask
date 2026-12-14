@@ -39,10 +39,14 @@
                 </select>
             </div>
         </div>
-        <div class="row-2">
+        <div class="row-3">
             <div class="field">
                 <label for="ea-isin">ISIN (optional)</label>
                 <input id="ea-isin" type="text" name="isin" value="{{ asset.isin or '' }}" maxlength="30">
+            </div>
+            <div class="field">
+                <label for="ea-amfi">AMFI Scheme Code (optional)</label>
+                <input id="ea-amfi" type="text" name="amfi_code" value="{{ asset.amfi_code or '' }}" maxlength="30">
             </div>
             <div class="field">
                 <label for="ea-notes">Notes</label>

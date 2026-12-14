@@ -70,13 +70,24 @@
             </div>
         </div>
 
-        <div class="field">
-            <label for="et-notes">Notes</label>
-            <input id="et-notes" type="text" name="notes" value="{{ txn.notes }}" maxlength="200">
+        <div class="row-2">
+            <div class="field">
+                <label for="et-notes">Notes</label>
+                <input id="et-notes" type="text" name="notes" value="{{ txn.notes }}" maxlength="200">
+            </div>
+            <div class="field">
+                <label for="et-reason">Audit Correction Reason</label>
+                <input id="et-reason" type="text" name="correction_reason" placeholder="Voids original &amp; appends replacement" maxlength="200">
+            </div>
+        </div>
+
+        <div class="flash flash-info">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span>Audit-safe correction: saving marks entry #{{ txn.id }} as voided and creates a linked replacement transaction.</span>
         </div>
 
         <div class="row-actions end">
-            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <button type="submit" class="btn btn-primary">Record Replacement Entry</button>
         </div>
     </form>
 </section>

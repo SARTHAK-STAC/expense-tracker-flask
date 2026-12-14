@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from models import MarketPriceCache, db
+from models import AssetPrice, FinancialInstrument, MarketPriceCache, db
 
 
 class MarketDataError(Exception):
@@ -31,6 +31,8 @@ class InstrumentMatch:
     currency: str
     asset_type: str
     source: str
+    isin: str | None = None
+    amfi_code: str | None = None
 
 
 @dataclass
@@ -42,6 +44,8 @@ class QuoteResult:
     source: str
     as_of: str
     history: list = field(default_factory=list)
+    isin: str | None = None
+    amfi_code: str | None = None
 
 
 def _now_utc() -> datetime:
@@ -70,6 +74,45 @@ def _to_decimal(value) -> Decimal | None:
     return None
 
 
+def parse_amfi_nav_text(raw_text: str) -> list[dict]:
+    """Parse official AMFI NAVAll.txt format into structured Decimal records.
+
+    Format: Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
+    """
+    records = []
+    for line in (raw_text or "").splitlines():
+        parts = [p.strip() for p in line.split(";")]
+        if len(parts) < 6:
+            continue
+        code, isin1, _isin2, scheme_name, raw_nav, raw_date = parts[:6]
+        if not code.isdigit():
+            continue
+        nav = _to_decimal(raw_nav)
+        if nav is None:
+            continue
+
+        iso_date = raw_date
+        for fmt in ("%d-%b-%Y", "%Y-%m-%d", "%d-%m-%Y"):
+            try:
+                iso_date = datetime.strptime(raw_date, fmt).strftime("%Y-%m-%d")
+                break
+            except ValueError:
+                continue
+
+        records.append(
+            {
+                "amfi_code": code,
+                "isin": isin1 if isin1 and isin1 != "-" else None,
+                "name": scheme_name,
+                "nav": nav,
+                "as_of": iso_date,
+                "currency": "INR",
+                "source": "AMFI India",
+            }
+        )
+    return records
+
+
 class MarketDataProvider(ABC):
     """Provider-independent market data interface."""
 
@@ -77,7 +120,7 @@ class MarketDataProvider(ABC):
 
     @abstractmethod
     def search_instruments(self, query: str) -> list[InstrumentMatch]:
-        """Search instruments by symbol or name."""
+        """Search instruments by symbol, scheme code, ISIN, or name."""
 
     @abstractmethod
     def fetch_quote(self, symbol: str, exchange: str = "NSE") -> QuoteResult:
@@ -94,16 +137,129 @@ class ManualMarketProvider(MarketDataProvider):
 
     def fetch_quote(self, symbol: str, exchange: str = "NSE") -> QuoteResult:
         raise MarketDataUnavailableError(
-            "External market data provider is set to manual mode. Enter a manual price or configure MARKET_DATA_PROVIDER."
+            "External market data provider is in manual mode. Enter a manual price or configure MARKET_DATA_PROVIDER."
+        )
+
+
+class AMFIMutualFundProvider(MarketDataProvider):
+    """India AMFI Mutual Fund NAV provider (official NAVAll.txt feed)."""
+
+    name = "amfi"
+    AMFI_URL = "https://www.amfiindia.com/spages/NAVAll.txt"
+
+    def _download_nav_feed(self) -> list[dict]:
+        req = urllib.request.Request(
+            self.AMFI_URL,
+            headers={"User-Agent": "PersonalFinancePlatform/1.0"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise MarketDataRateLimitError("AMFI rate limit reached.")
+            raise MarketDataUnavailableError(f"AMFI feed unavailable (HTTP {exc.code}).")
+        except (urllib.error.URLError, TimeoutError) as exc:
+            raise MarketDataUnavailableError(f"AMFI feed unreachable: {exc}")
+        return parse_amfi_nav_text(raw)
+
+    def search_instruments(self, query: str) -> list[InstrumentMatch]:
+        q = (query or "").strip().lower()
+        if not q:
+            return []
+        rows = self._download_nav_feed()
+        matches = []
+        for r in rows:
+            if (
+                q == r["amfi_code"].lower()
+                or q in r["name"].lower()
+                or (r["isin"] and q == r["isin"].lower())
+            ):
+                matches.append(
+                    InstrumentMatch(
+                        symbol=r["amfi_code"],
+                        name=r["name"][:120],
+                        exchange="AMFI",
+                        currency="INR",
+                        asset_type="Mutual Fund",
+                        source="AMFI India",
+                        isin=r["isin"],
+                        amfi_code=r["amfi_code"],
+                    )
+                )
+                if len(matches) >= 10:
+                    break
+        return matches
+
+    def fetch_quote(self, symbol: str, exchange: str = "AMFI") -> QuoteResult:
+        clean = (symbol or "").strip().upper()
+        rows = self._download_nav_feed()
+        for r in rows:
+            if r["amfi_code"] == clean or (r["isin"] and r["isin"].upper() == clean):
+                return QuoteResult(
+                    symbol=r["amfi_code"],
+                    exchange="AMFI",
+                    price=r["nav"],
+                    currency="INR",
+                    source="AMFI India",
+                    as_of=r["as_of"],
+                    isin=r["isin"],
+                    amfi_code=r["amfi_code"],
+                )
+        raise MarketDataUnavailableError(f"Scheme '{symbol}' not found in AMFI NAV feed.")
+
+
+class RBIReferenceBondProvider(MarketDataProvider):
+    """India RBI bond reference metadata provider with manual price fallback."""
+
+    name = "rbi_reference"
+    KNOWN_SERIES = (
+        InstrumentMatch(
+            symbol="SGBFEB32",
+            name="Sovereign Gold Bond 2023-24 Series IV",
+            exchange="RBI",
+            currency="INR",
+            asset_type="SGB",
+            source="RBI Reference",
+            isin="IN0020230184",
+        ),
+        InstrumentMatch(
+            symbol="TBILL91D",
+            name="91-Day Government of India Treasury Bill",
+            exchange="RBI",
+            currency="INR",
+            asset_type="Treasury Bill",
+            source="RBI Reference",
+        ),
+        InstrumentMatch(
+            symbol="GSEC718",
+            name="7.18% Government Security 2033",
+            exchange="RBI",
+            currency="INR",
+            asset_type="Government Bond",
+            source="RBI Reference",
+            isin="IN0020230085",
+        ),
+    )
+
+    def search_instruments(self, query: str) -> list[InstrumentMatch]:
+        q = (query or "").strip().lower()
+        return [
+            item
+            for item in self.KNOWN_SERIES
+            if q in item.symbol.lower()
+            or q in item.name.lower()
+            or (item.isin and q in item.isin.lower())
+        ]
+
+    def fetch_quote(self, symbol: str, exchange: str = "RBI") -> QuoteResult:
+        raise MarketDataUnavailableError(
+            "Bond market quotes require a licensed bond feed or manual price entry."
         )
 
 
 class YahooFinanceProvider(MarketDataProvider):
-    """Optional external market data adapter using public chart/search endpoints.
-
-    Note: Respects provider rate limits and attribution; disabled unless
-    MARKET_DATA_PROVIDER=yahoo is explicitly configured.
-    """
+    """Optional external equity/ETF adapter using public chart/search endpoints."""
 
     name = "yahoo"
 
@@ -224,15 +380,23 @@ class YahooFinanceProvider(MarketDataProvider):
             raise MarketDataUnavailableError(f"Unexpected market data payload: {exc}")
 
 
-def get_configured_provider() -> MarketDataProvider:
+def get_configured_provider(exchange: str = "NSE", asset_type: str = "Stock") -> MarketDataProvider:
     mode = os.environ.get("MARKET_DATA_PROVIDER", "manual").strip().lower()
+    ex = (exchange or "").strip().upper()
+    if ex == "AMFI" or asset_type == "Mutual Fund":
+        if mode in ("amfi", "live", "yahoo"):
+            return AMFIMutualFundProvider()
+    if ex == "RBI" or asset_type in ("Government Bond", "Treasury Bill", "SDL", "SGB"):
+        return RBIReferenceBondProvider()
     if mode == "yahoo":
         return YahooFinanceProvider()
+    if mode == "amfi":
+        return AMFIMutualFundProvider()
     return ManualMarketProvider()
 
 
 class MarketDataService:
-    """Caching, stale-data labeling, and rate-limited market quote coordinator."""
+    """Caching, stale-data labeling, AMFI ingestion, and rate-limited coordinator."""
 
     def __init__(
         self,
@@ -240,13 +404,16 @@ class MarketDataService:
         stale_after_minutes: int | None = None,
         cooldown_seconds: int = 30,
     ):
-        self.provider = provider or get_configured_provider()
+        self.provider = provider
         self.stale_after_minutes = (
             stale_after_minutes
             if stale_after_minutes is not None
             else int(os.environ.get("MARKET_CACHE_TTL_MINUTES", "60"))
         )
         self.cooldown_seconds = cooldown_seconds
+
+    def _provider_for(self, exchange: str = "NSE", asset_type: str = "Stock") -> MarketDataProvider:
+        return self.provider or get_configured_provider(exchange=exchange, asset_type=asset_type)
 
     def get_cached_quote(self, symbol: str, exchange: str = "NSE", now: datetime | None = None) -> dict | None:
         sym = (symbol or "").strip().upper()
@@ -282,32 +449,20 @@ class MarketDataService:
             "history": history,
         }
 
-    def refresh_quote(
-        self, symbol: str, exchange: str = "NSE", now: datetime | None = None
-    ) -> tuple[dict | None, str | None]:
-        """Fetch latest quote respecting cooldown; never fabricate or hide stale data."""
-        sym = (symbol or "").strip().upper()
-        ex = (exchange or "GLOBAL").strip().upper()
+    def store_quote(
+        self,
+        quote: QuoteResult,
+        instrument_id: int | None = None,
+        now: datetime | None = None,
+    ) -> dict:
+        """Persist quote into both MarketPriceCache and AssetPrice audit history."""
+        sym = quote.symbol.strip().upper()
+        ex = (quote.exchange or "GLOBAL").strip().upper()
         ref = now or _now_utc()
-
-        existing = MarketPriceCache.query.filter_by(symbol=sym, exchange=ex).first()
-        if existing:
-            last_fetch = _parse_iso(existing.fetched_at)
-            if last_fetch and (ref - last_fetch).total_seconds() < self.cooldown_seconds:
-                cached = self.get_cached_quote(sym, ex, now=ref)
-                return cached, "Rate-limit cooldown active; showing cached quote."
-
-        try:
-            quote = self.provider.fetch_quote(sym, ex)
-        except MarketDataRateLimitError as exc:
-            cached = self.get_cached_quote(sym, ex, now=ref)
-            return cached, str(exc)
-        except MarketDataError as exc:
-            cached = self.get_cached_quote(sym, ex, now=ref)
-            return cached, str(exc)
-
         fetched_iso = ref.isoformat(timespec="seconds")
         hist_str = json.dumps(quote.history or [])
+
+        existing = MarketPriceCache.query.filter_by(symbol=sym, exchange=ex).first()
         if existing:
             existing.price = quote.price
             existing.currency = quote.currency
@@ -328,16 +483,94 @@ class MarketDataService:
                     history_json=hist_str,
                 )
             )
+
+        db.session.add(
+            AssetPrice(
+                instrument_id=instrument_id,
+                symbol=sym,
+                exchange=ex,
+                currency=quote.currency,
+                price=quote.price,
+                source=quote.source,
+                as_of=quote.as_of,
+                fetched_at=fetched_iso,
+                is_verified=True,
+                history_json=hist_str,
+            )
+        )
         db.session.commit()
-        return self.get_cached_quote(sym, ex, now=ref), None
+        return self.get_cached_quote(sym, ex, now=ref)
+
+    def ingest_amfi_nav_text(
+        self, raw_text: str, target_codes: set[str] | None = None, now: datetime | None = None
+    ) -> int:
+        """Ingest parsed AMFI NAV records into AssetPrice & MarketPriceCache."""
+        records = parse_amfi_nav_text(raw_text)
+        count = 0
+        ref = now or _now_utc()
+        for r in records:
+            code = r["amfi_code"]
+            if target_codes and code not in target_codes:
+                continue
+            inst = FinancialInstrument.query.filter_by(amfi_code=code).first()
+            self.store_quote(
+                QuoteResult(
+                    symbol=code,
+                    exchange="AMFI",
+                    price=r["nav"],
+                    currency="INR",
+                    source=r["source"],
+                    as_of=r["as_of"],
+                    isin=r["isin"],
+                    amfi_code=code,
+                ),
+                instrument_id=inst.id if inst else None,
+                now=ref,
+            )
+            count += 1
+        return count
+
+    def refresh_quote(
+        self,
+        symbol: str,
+        exchange: str = "NSE",
+        asset_type: str = "Stock",
+        instrument_id: int | None = None,
+        now: datetime | None = None,
+    ) -> tuple[dict | None, str | None]:
+        """Fetch latest quote respecting cooldown; never fabricate or hide stale data."""
+        sym = (symbol or "").strip().upper()
+        ex = (exchange or "GLOBAL").strip().upper()
+        ref = now or _now_utc()
+
+        existing = MarketPriceCache.query.filter_by(symbol=sym, exchange=ex).first()
+        if existing:
+            last_fetch = _parse_iso(existing.fetched_at)
+            if last_fetch and (ref - last_fetch).total_seconds() < self.cooldown_seconds:
+                cached = self.get_cached_quote(sym, ex, now=ref)
+                return cached, "Rate-limit cooldown active; showing cached quote."
+
+        prov = self._provider_for(exchange=ex, asset_type=asset_type)
+        try:
+            quote = prov.fetch_quote(sym, ex)
+        except MarketDataRateLimitError as exc:
+            cached = self.get_cached_quote(sym, ex, now=ref)
+            return cached, str(exc)
+        except MarketDataError as exc:
+            cached = self.get_cached_quote(sym, ex, now=ref)
+            return cached, str(exc)
+
+        stored = self.store_quote(quote, instrument_id=instrument_id, now=ref)
+        return stored, None
 
     def search_instruments(self, query: str) -> tuple[list[dict], str | None]:
         q = (query or "").strip()
         if not q:
             return [], None
 
+        prov = self._provider_for()
         try:
-            matches = self.provider.search_instruments(q)
+            matches = prov.search_instruments(q)
             if matches:
                 return [
                     {
@@ -347,11 +580,12 @@ class MarketDataService:
                         "currency": m.currency,
                         "asset_type": m.asset_type,
                         "source": m.source,
+                        "isin": m.isin,
+                        "amfi_code": m.amfi_code,
                     }
                     for m in matches
                 ], None
         except MarketDataError as exc:
-            # Fallback to searching cached instruments without fabricating data
             cached_rows = MarketPriceCache.query.filter(
                 MarketPriceCache.symbol.ilike(f"%{q}%")
             ).limit(10).all()
@@ -366,6 +600,22 @@ class MarketDataService:
                 }
                 for r in cached_rows
             ], str(exc)
+
+        # Check RBI bond references + cached instruments when offline
+        rbi_matches = RBIReferenceBondProvider().search_instruments(q)
+        if rbi_matches:
+            return [
+                {
+                    "symbol": m.symbol,
+                    "name": m.name,
+                    "exchange": m.exchange,
+                    "currency": m.currency,
+                    "asset_type": m.asset_type,
+                    "source": m.source,
+                    "isin": m.isin,
+                }
+                for m in rbi_matches
+            ], None
 
         cached_rows = MarketPriceCache.query.filter(
             MarketPriceCache.symbol.ilike(f"%{q}%")

@@ -92,6 +92,14 @@
                 <i class="fa-solid fa-book fa-fw"></i>
                 <span>Investment ledger</span>
             </a>
+            <a href="{{ url_for('fixed_deposits_page') }}" class="nav-item {% if active_page == 'wealth_fd' %}active{% endif %}">
+                <i class="fa-solid fa-piggy-bank fa-fw"></i>
+                <span>Fixed deposits</span>
+            </a>
+            <a href="{{ url_for('bonds_page') }}" class="nav-item {% if active_page == 'wealth_bonds' %}active{% endif %}">
+                <i class="fa-solid fa-certificate fa-fw"></i>
+                <span>Bonds &amp; SGBs</span>
+            </a>
             <a href="{{ url_for('net_worth_page') }}" class="nav-item {% if active_page == 'net_worth' %}active{% endif %}">
                 <i class="fa-solid fa-landmark fa-fw"></i>
                 <span>Net worth</span>

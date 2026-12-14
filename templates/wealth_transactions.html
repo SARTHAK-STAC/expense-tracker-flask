@@ -78,14 +78,19 @@
                 <tr>
                     <td data-label="Date">{{ t.txn_date }}</td>
                     <td data-label="Type">
-                        <span class="pill {% if t.txn_type in ('BUY', 'DEPOSIT', 'DIVIDEND') %}pill-success{% else %}pill-danger{% endif %}">{{ t.txn_type }}</span>
+                        <span class="pill {% if t.is_voided %}pill-warn{% elif t.txn_type in ('BUY', 'DEPOSIT', 'DIVIDEND', 'INTEREST', 'COUPON') %}pill-success{% else %}pill-danger{% endif %}">{{ t.txn_type }}</span>
+                        {% if t.is_voided %}<span class="tag">Voided</span>{% endif %}
+                        {% if t.parent_txn_id %}<div class="muted">Replaces #{{ t.parent_txn_id }}</div>{% endif %}
                     </td>
                     <td data-label="Asset"><strong>{{ asset_obj.symbol if asset_obj else 'Portfolio Cash' }}</strong></td>
                     <td data-label="Units" class="num">{{ "{:,.4f}".format(t.units) }}</td>
                     <td data-label="Price" class="num">{{ fmt_money(t.price_per_unit) }}</td>
                     <td data-label="Fees + Taxes" class="num">{{ fmt_money(charges) }}</td>
                     <td data-label="Net Value" class="num"><strong>{{ fmt_money(gross + charges if t.txn_type == 'BUY' else gross - charges) }}</strong></td>
-                    <td data-label="Notes">{{ t.notes or '—' }}</td>
+                    <td data-label="Notes">
+                        {{ t.notes or '—' }}
+                        {% if t.correction_reason %}<div class="muted">Reason: {{ t.correction_reason }}</div>{% endif %}
+                    </td>
                     <td data-label="Actions" class="actions-col">
                         <div class="row-actions">
                             <a href="{{ url_for('edit_investment_transaction', id=t.id) }}" class="icon-btn" title="Edit"><i class="fa-solid fa-pen"></i></a>
@@ -102,6 +107,44 @@
     </div>
     {% else %}
     <div class="empty-state compact"><p>No investment transactions match your filters.</p></div>
+    {% endif %}
+    {% if dash.incomes %}
+    <div style="margin-top:24px"></div>
+    <div class="panel-header">
+        <div>
+            <h2>Investment Income &amp; TDS Register ({{ dash.incomes|length }})</h2>
+            <p class="muted">Dividends, bond coupons, and interest tracked separately from tax deductions</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Asset</th>
+                    <th class="num">Gross</th>
+                    <th class="num">TDS</th>
+                    <th class="num">Charges</th>
+                    <th class="num">Net Payout</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inc in dash.incomes %}
+                {% set ia = asset_map.get(inc.asset_id) %}
+                <tr>
+                    <td data-label="Date">{{ inc.income_date }}</td>
+                    <td data-label="Type"><span class="pill pill-success">{{ inc.income_type }}</span></td>
+                    <td data-label="Asset"><strong>{{ ia.symbol if ia else ('#' ~ inc.asset_id) }}</strong></td>
+                    <td data-label="Gross" class="num">{{ fmt_money(inc.gross_amount) }}</td>
+                    <td data-label="TDS" class="num">{{ fmt_money(inc.tds_amount) }}</td>
+                    <td data-label="Charges" class="num">{{ fmt_money(inc.other_charges) }}</td>
+                    <td data-label="Net" class="num"><strong>{{ fmt_money(inc.net_amount) }}</strong></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
     {% endif %}
 </section>
 {% endblock %}

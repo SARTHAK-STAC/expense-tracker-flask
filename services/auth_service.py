@@ -3,11 +3,17 @@ import hashlib
 import secrets
 
 from models import (
+    AssetValuation,
     AuthToken,
+    BondDetails,
     Budget,
     Category,
+    CorporateAction,
+    FixedDepositDetails,
     Goal,
     InvestmentAsset,
+    InvestmentIncome,
+    InvestmentLot,
     InvestmentTransaction,
     NetWorthAccount,
     NetWorthSnapshot,
@@ -193,6 +199,12 @@ def delete_user_account_safely(user_id: int) -> bool:
         return False
 
     try:
+        InvestmentIncome.query.filter_by(user_id=user_id).delete()
+        AssetValuation.query.filter_by(user_id=user_id).delete()
+        CorporateAction.query.filter_by(user_id=user_id).delete()
+        BondDetails.query.filter_by(user_id=user_id).delete()
+        FixedDepositDetails.query.filter_by(user_id=user_id).delete()
+        InvestmentLot.query.filter_by(user_id=user_id).delete()
         InvestmentTransaction.query.filter_by(user_id=user_id).delete()
         InvestmentAsset.query.filter_by(user_id=user_id).delete()
         Portfolio.query.filter_by(user_id=user_id).delete()

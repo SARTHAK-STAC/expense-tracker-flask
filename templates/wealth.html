@@ -16,18 +16,26 @@
                 <span>Refresh Quotes</span>
             </button>
         </form>
+        <a href="{{ url_for('fixed_deposits_page') }}" class="btn btn-secondary">
+            <i class="fa-solid fa-piggy-bank"></i>
+            <span>Fixed Deposits</span>
+        </a>
+        <a href="{{ url_for('bonds_page') }}" class="btn btn-secondary">
+            <i class="fa-solid fa-certificate"></i>
+            <span>Bonds &amp; SGBs</span>
+        </a>
         <a href="{{ url_for('wealth_transactions_page', portfolio_id=selected_portfolio_id) }}" class="btn btn-secondary">
             <i class="fa-solid fa-list"></i>
             <span>Investment Ledger</span>
         </a>
-        <a href="{{ url_for('investment_analytics_page') }}" class="btn btn-primary">
+        <a href="{{ url_for('investment_analytics_page', period=period) }}" class="btn btn-primary">
             <i class="fa-solid fa-crown"></i>
             <span>Pro Analytics</span>
         </a>
     </div>
 </div>
 
-<!-- Portfolio & Date Filters -->
+<!-- Portfolio, Period & Asset Class Filters -->
 <section class="panel">
     <form method="GET" action="{{ url_for('wealth_page') }}" class="form-grid">
         <div class="field">
@@ -35,7 +43,26 @@
             <select id="w-port" name="portfolio_id" onchange="this.form.submit()">
                 <option value="">All Portfolios ({{ dash.portfolios|length }})</option>
                 {% for p in dash.portfolios %}
-                    <option value="{{ p.id }}" {% if selected_portfolio_id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.base_currency }})</option>
+                    <option value="{{ p.id }}" {% if selected_portfolio_id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.base_currency }} · {{ p.cost_basis_method or 'FIFO' }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="w-period">Period</label>
+            <select id="w-period" name="period" onchange="this.form.submit()">
+                {% for pcode, plabel in [('all','All Time'),('1m','1 Month'),('3m','3 Months'),('6m','6 Months'),('1y','1 Year'),('3y','3 Years')] %}
+                    <option value="{{ pcode }}" {% if period == pcode %}selected{% endif %}>{{ plabel }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="field">
+            <label for="w-class">Asset View</label>
+            <select id="w-class" name="asset_class" onchange="this.form.submit()">
+                <option value="">All Asset Classes</option>
+                <option value="Bonds" {% if asset_class_filter == 'Bonds' %}selected{% endif %}>All Bonds &amp; SGBs</option>
+                <option value="Gold" {% if asset_class_filter == 'Gold' %}selected{% endif %}>All Gold (incl. SGB)</option>
+                {% for at in asset_types %}
+                    <option value="{{ at }}" {% if asset_class_filter == at %}selected{% endif %}>{{ at }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -100,8 +127,9 @@
         <div class="kpi-head"><span>Return Metrics</span><span class="kpi-icon"><i class="fa-solid fa-percent"></i></span></div>
         <div class="kpi-value">{{ dash.absolute_return_pct }}%</div>
         <div class="kpi-foot">
-            XIRR: {% if dash.xirr_pct is not none %}<strong>{{ dash.xirr_pct }}%</strong>{% else %}Needs dated flows{% endif %}
-            {% if dash.annualized_return_pct is not none %} · CAGR: {{ dash.annualized_return_pct }}%{% endif %}
+            XIRR: {% if dash.xirr_pct is not none %}<strong>{{ dash.xirr_pct }}%</strong>{% else %}N/A{% endif %}
+            · TWR: {% if dash.twr_pct is not none %}<strong>{{ dash.twr_pct }}%</strong>{% else %}Needs valuations{% endif %}
+            · Income: {{ fmt_money(dash.total_investment_income) }}{% if dash.total_tds > 0 %} (TDS: {{ fmt_money(dash.total_tds) }}){% endif %}
         </div>
     </article>
 </section>
@@ -146,7 +174,7 @@
         </div>
     </div>
 
-    {% if dash.holdings %}
+    {% if visible_holdings %}
     <div class="table-wrap">
         <table class="responsive-table">
             <thead>
@@ -164,7 +192,7 @@
                 </tr>
             </thead>
             <tbody>
-                {% for h in dash.holdings %}
+                {% for h in visible_holdings %}
                 <tr>
                     <td data-label="Asset">
                         <strong>{{ h.symbol }}</strong>
@@ -279,13 +307,23 @@
                 <label for="np-name">Portfolio Name</label>
                 <input id="np-name" type="text" name="name" placeholder="e.g., Retirement, US Tech, Tax Saver" maxlength="80" required>
             </div>
-            <div class="field">
-                <label for="np-cur">Base Currency</label>
-                <select id="np-cur" name="base_currency">
-                    {% for code, info in supported_currencies.items() %}
-                        <option value="{{ code }}" {% if code == currency_code %}selected{% endif %}>{{ code }}</option>
-                    {% endfor %}
-                </select>
+            <div class="row-2">
+                <div class="field">
+                    <label for="np-cur">Base Currency</label>
+                    <select id="np-cur" name="base_currency">
+                        {% for code, info in supported_currencies.items() %}
+                            <option value="{{ code }}" {% if code == currency_code %}selected{% endif %}>{{ code }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="np-method">Cost-Basis Method</label>
+                    <select id="np-method" name="cost_basis_method">
+                        {% for cm in cost_basis_methods %}
+                            <option value="{{ cm }}" {% if cm == 'FIFO' %}selected{% endif %}>{{ cm }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
             </div>
             <div class="field">
                 <label for="np-desc">Description</label>
@@ -352,9 +390,19 @@
                     </select>
                 </div>
             </div>
-            <div class="field">
-                <label for="aa-price">Initial Manual Price (optional)</label>
-                <input id="aa-price" type="number" step="0.0001" min="0.0001" name="manual_price" placeholder="Leave blank if using market feed">
+            <div class="row-3">
+                <div class="field">
+                    <label for="aa-isin">ISIN (optional)</label>
+                    <input id="aa-isin" type="text" name="isin" placeholder="INE002A01018" maxlength="30">
+                </div>
+                <div class="field">
+                    <label for="aa-amfi">AMFI Scheme Code</label>
+                    <input id="aa-amfi" type="text" name="amfi_code" placeholder="119551" maxlength="30">
+                </div>
+                <div class="field">
+                    <label for="aa-price">Initial Manual Price</label>
+                    <input id="aa-price" type="number" step="0.0001" min="0.0001" name="manual_price" placeholder="Optional">
+                </div>
             </div>
             <button type="submit" class="btn btn-primary btn-block">Add Asset</button>
         </form>
@@ -402,7 +450,7 @@
                 </div>
             </div>
 
-            <div class="row-2">
+            <div class="row-3">
                 <div class="field">
                     <label for="it-fees">Brokerage Fees</label>
                     <input id="it-fees" type="number" step="0.01" min="0" name="fees" value="0">
@@ -410,6 +458,10 @@
                 <div class="field">
                     <label for="it-taxes">Taxes &amp; Charges</label>
                     <input id="it-taxes" type="number" step="0.01" min="0" name="taxes" value="0">
+                </div>
+                <div class="field">
+                    <label for="it-tds">TDS (Income Tax)</label>
+                    <input id="it-tds" type="number" step="0.01" min="0" name="tds_amount" value="0">
                 </div>
             </div>
 
@@ -422,6 +474,144 @@
         </form>
     </article>
 </section>
+
+<!-- Corporate Actions, Valuation Snapshots & Open FIFO Lots -->
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Corporate Actions (Split / Bonus)</h2>
+                <p class="muted">Adjusts open purchase lots proportionally from ex-date forward</p>
+            </div>
+        </div>
+        <form action="{{ url_for('add_corporate_action') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="row-2">
+                <div class="field">
+                    <label for="ca-asset">Asset</label>
+                    <select id="ca-asset" name="asset_id" required>
+                        <option value="">-- Select Asset --</option>
+                        {% for h in dash.holdings %}
+                            <option value="{{ h.id }}">{{ h.symbol }} ({{ "{:,.2f}".format(h.units) }} units)</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="ca-type">Action Type</label>
+                    <select id="ca-type" name="action_type">
+                        {% for cat in corporate_action_types %}
+                            <option value="{{ cat }}">{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="row-3">
+                <div class="field">
+                    <label for="ca-num">New Ratio (Numerator)</label>
+                    <input id="ca-num" type="number" step="0.0001" min="0.0001" name="ratio_numerator" value="2" required>
+                </div>
+                <div class="field">
+                    <label for="ca-den">Old Ratio (Denominator)</label>
+                    <input id="ca-den" type="number" step="0.0001" min="0.0001" name="ratio_denominator" value="1" required>
+                </div>
+                <div class="field">
+                    <label for="ca-date">Ex-Date</label>
+                    <input id="ca-date" type="date" name="ex_date" value="{{ today }}" required>
+                </div>
+            </div>
+            <div class="field">
+                <label for="ca-notes">Notes</label>
+                <input id="ca-notes" type="text" name="notes" placeholder="e.g., 2:1 stock split / 1:1 bonus" maxlength="200">
+            </div>
+            <button type="submit" class="btn btn-secondary btn-block">Apply Corporate Action</button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Record Valuation Snapshot (TWR)</h2>
+                <p class="muted">Store dated valuation checkpoints for Real Estate, Private Assets, or Portfolio TWR</p>
+            </div>
+        </div>
+        <form action="{{ url_for('add_asset_valuation') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="row-2">
+                <div class="field">
+                    <label for="av-port">Portfolio</label>
+                    <select id="av-port" name="portfolio_id">
+                        <option value="">All / By Asset</option>
+                        {% for p in dash.portfolios %}
+                            <option value="{{ p.id }}" {% if selected_portfolio_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="av-asset">Specific Asset (Optional)</label>
+                    <select id="av-asset" name="asset_id">
+                        <option value="">-- Whole Portfolio --</option>
+                        {% for h in dash.holdings %}
+                            <option value="{{ h.id }}">{{ h.symbol }} — {{ h.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="row-2">
+                <div class="field">
+                    <label for="av-date">Valuation Date</label>
+                    <input id="av-date" type="date" name="valuation_date" value="{{ today }}" required>
+                </div>
+                <div class="field">
+                    <label for="av-val">Market Value ({{ currency_symbol }})</label>
+                    <input id="av-val" type="number" step="0.01" min="0" name="market_value" placeholder="0.00" required>
+                </div>
+            </div>
+            <div class="field">
+                <label for="av-notes">Notes</label>
+                <input id="av-notes" type="text" name="notes" placeholder="e.g., Q3 appraisal / portfolio valuation" maxlength="200">
+            </div>
+            <button type="submit" class="btn btn-secondary btn-block">Save Valuation Snapshot</button>
+        </form>
+    </article>
+</section>
+
+{% if open_lots %}
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Open Purchase Lots ({{ open_lots|length }})</h2>
+            <p class="muted">Individual acquisition tax lots tracked chronologically</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr>
+                    <th>Asset</th>
+                    <th>Acquired</th>
+                    <th class="num">Original Units</th>
+                    <th class="num">Remaining Units</th>
+                    <th class="num">Unit Cost (Incl. Charges)</th>
+                    <th class="num">Remaining Cost Basis</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for lot in open_lots %}
+                {% set la = asset_map.get(lot.asset_id) %}
+                <tr>
+                    <td data-label="Asset"><strong>{{ la.symbol if la else ('#' ~ lot.asset_id) }}</strong></td>
+                    <td data-label="Acquired">{{ lot.acquired_date }}</td>
+                    <td data-label="Original" class="num">{{ "{:,.4f}".format(lot.initial_units) }}</td>
+                    <td data-label="Remaining" class="num"><strong>{{ "{:,.4f}".format(lot.remaining_units) }}</strong></td>
+                    <td data-label="Unit Cost" class="num">{{ fmt_money(lot.unit_cost_basis) }}</td>
+                    <td data-label="Basis" class="num">{{ fmt_money(lot.remaining_units * lot.unit_cost_basis) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -455,7 +645,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 datasets: [
                     { label: 'Purchases (BUY)', data: {{ dash.monthly_history | map(attribute='buy') | list | tojson }}, backgroundColor: 'rgba(79, 70, 229, 0.8)', borderRadius: 6 },
                     { label: 'Sales (SELL)', data: {{ dash.monthly_history | map(attribute='sell') | list | tojson }}, backgroundColor: 'rgba(239, 68, 68, 0.75)', borderRadius: 6 },
-                    { label: 'Dividends', data: {{ dash.monthly_history | map(attribute='dividend') | list | tojson }}, backgroundColor: 'rgba(16, 185, 129, 0.8)', borderRadius: 6 }
+                    { label: 'Income / Div', data: {{ dash.monthly_history | map(attribute='income') | list | tojson }}, backgroundColor: 'rgba(16, 185, 129, 0.8)', borderRadius: 6 }
                 ]
             },
             options: window.FinPulseCharts.baseOptions(palette)

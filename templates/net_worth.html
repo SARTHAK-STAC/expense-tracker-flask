@@ -28,7 +28,14 @@
     <span>Manual valuations and tracked investment portfolios remain separate sources of truth so assets are never counted twice.</span>
 </div>
 
-{% if overview.has_manual_and_tracked_investments %}
+{% if overview.reconciliation_issues %}
+    {% for issue in overview.reconciliation_issues %}
+    <div class="flash flash-warn">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span>{{ issue }}</span>
+    </div>
+    {% endfor %}
+{% elif overview.has_manual_and_tracked_investments %}
 <div class="flash flash-warn">
     <i class="fa-solid fa-triangle-exclamation"></i>
     <span>You have both manual <strong>Investments</strong> accounts and tracked <strong>Portfolios</strong>. Ensure the same brokerage account is not entered in both places.</span>

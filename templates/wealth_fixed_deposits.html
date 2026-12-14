@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Fixed Deposits · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Debt &amp; Banking Wealth</span>
+        <h1>Fixed Deposits Manager</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('wealth_page') }}" class="btn btn-secondary">Portfolios</a>
+        <a href="{{ url_for('bonds_page') }}" class="btn btn-secondary">Bonds &amp; SGBs</a>
+    </div>
+</div>
+
+{% set ns = namespace(total_principal=0, total_value=0, total_accrued=0, total_tds=0) %}
+{% for h in fd_holdings %}
+    {% set ns.total_principal = ns.total_principal + h.fd_metrics.principal %}
+    {% set ns.total_value = ns.total_value + h.fd_metrics.current_value %}
+    {% set ns.total_accrued = ns.total_accrued + h.fd_metrics.accrued_interest %}
+    {% set ns.total_tds = ns.total_tds + h.fd_metrics.tds_deducted %}
+{% endfor %}
+
+<section class="kpi-grid">
+    <article class="kpi-card kpi-primary">
+        <div class="kpi-head"><span>Current FD Value</span><span class="kpi-icon"><i class="fa-solid fa-piggy-bank"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(ns.total_value) }}</div>
+        <div class="kpi-foot">{{ fd_holdings|length }} Fixed Deposit(s)</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Total Principal</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-landmark"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(ns.total_principal) }}</div>
+        <div class="kpi-foot">Original deposited capital</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Accrued Interest</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span></div>
+        <div class="kpi-value text-green">{{ fmt_money(ns.total_accrued) }}</div>
+        <div class="kpi-foot">Computed using bank compounding terms</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Recorded TDS</span><span class="kpi-icon"><i class="fa-solid fa-file-invoice-dollar"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(ns.total_tds) }}</div>
+        <div class="kpi-foot">Tax separated from interest return</div>
+    </article>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Fixed Deposit Register ({{ fd_holdings|length }})</h2>
+            <p class="muted">Cumulative &amp; non-cumulative deposits with maturity tracking and premature closure support</p>
+        </div>
+    </div>
+
+    {% if fd_holdings %}
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr>
+                    <th>Bank &amp; Terms</th>
+                    <th class="num">Principal</th>
+                    <th class="num">Rate &amp; Compounding</th>
+                    <th class="num">Accrued Interest</th>
+                    <th class="num">Current Value</th>
+                    <th class="num">Projected Maturity</th>
+                    <th>Status &amp; Maturity</th>
+                    <th>Premature Closure</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in fd_holdings %}
+                {% set fd = h.fd_metrics %}
+                <tr>
+                    <td data-label="Bank">
+                        <strong>{{ h.name }}</strong>
+                        <div class="muted">{{ fd.payout_type|replace('_', '-')|title }} · {{ h.symbol }}</div>
+                    </td>
+                    <td data-label="Principal" class="num">{{ fmt_money(fd.principal) }}</td>
+                    <td data-label="Rate" class="num">
+                        <strong>{{ fd.interest_rate }}% p.a.</strong>
+                        <div class="muted">{{ fd.compounding_frequency|title }}</div>
+                    </td>
+                    <td data-label="Accrued" class="num text-green">+{{ fmt_money(fd.accrued_interest) }}</td>
+                    <td data-label="Current Value" class="num"><strong>{{ fmt_money(fd.current_value) }}</strong></td>
+                    <td data-label="Maturity Value" class="num">
+                        {{ fmt_money(fd.projected_maturity_value) }}
+                        {% if fd.tds_deducted > 0 %}<div class="muted">TDS: {{ fmt_money(fd.tds_deducted) }}</div>{% endif %}
+                    </td>
+                    <td data-label="Status">
+                        <span class="pill {% if fd.status == 'Active' %}pill-success{% elif fd.status == 'Matured' %}pill-indigo{% else %}pill-warn{% endif %}">{{ fd.status }}</span>
+                        <div class="muted">
+                            {% if fd.days_to_maturity > 0 %}{{ fd.days_to_maturity }}d remaining{% else %}Ended{% endif %}
+                        </div>
+                    </td>
+                    <td data-label="Closure">
+                        {% if fd.status == 'Active' %}
+                        <form action="{{ url_for('premature_close_fd', asset_id=h.id) }}" method="POST" class="stack-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <div class="row-2">
+                                <input type="date" name="close_date" value="{{ today }}" required aria-label="Close date">
+                                <input type="number" step="0.01" min="0.01" name="payout_amount" placeholder="Payout" required aria-label="Payout amount">
+                            </div>
+                            <div class="row-2">
+                                <input type="number" step="0.01" min="0" name="tds_deducted" value="0" placeholder="TDS" aria-label="TDS deducted">
+                                <button type="submit" class="btn btn-secondary btn-sm">Close FD</button>
+                            </div>
+                        </form>
+                        {% else %}
+                        <span class="muted">Closed / Matured</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state compact">
+        <i class="fa-solid fa-piggy-bank"></i>
+        <p>No Fixed Deposits tracked yet. Add your first FD below.</p>
+    </div>
+    {% endif %}
+</section>
+
+<section class="panel narrow-panel">
+    <div class="panel-header">
+        <div>
+            <h2>Add Fixed Deposit</h2>
+            <p class="muted">Interest accrues precisely from user-entered bank rate and compounding terms</p>
+        </div>
+    </div>
+    <form action="{{ url_for('add_fixed_deposit') }}" method="POST" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row-2">
+            <div class="field">
+                <label for="fd-bank">Bank / Institution</label>
+                <input id="fd-bank" type="text" name="bank_name" placeholder="e.g., HDFC Bank, SBI" maxlength="100" required>
+            </div>
+            <div class="field">
+                <label for="fd-port">Portfolio</label>
+                <select id="fd-port" name="portfolio_id">
+                    {% if not dash.portfolios %}<option value="">Core Portfolio (Auto)</option>{% endif %}
+                    {% for p in dash.portfolios %}
+                        <option value="{{ p.id }}">{{ p.name }} ({{ p.base_currency }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="row-3">
+            <div class="field">
+                <label for="fd-prin">Principal ({{ currency_symbol }})</label>
+                <input id="fd-prin" type="number" step="0.01" min="1" name="principal" placeholder="100000" required>
+            </div>
+            <div class="field">
+                <label for="fd-rate">Interest Rate (% p.a.)</label>
+                <input id="fd-rate" type="number" step="0.01" min="0" name="interest_rate" placeholder="7.25" required>
+            </div>
+            <div class="field">
+                <label for="fd-comp">Compounding</label>
+                <select id="fd-comp" name="compounding_frequency">
+                    {% for cf in compounding_options %}
+                        <option value="{{ cf }}" {% if cf == 'quarterly' %}selected{% endif %}>{{ cf|title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="row-3">
+            <div class="field">
+                <label for="fd-pay">Payout Option</label>
+                <select id="fd-pay" name="payout_type">
+                    <option value="cumulative">Cumulative (Reinvested)</option>
+                    <option value="non_cumulative">Non-Cumulative (Periodic Payout)</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="fd-start">Start Date</label>
+                <input id="fd-start" type="date" name="start_date" value="{{ today }}" required>
+            </div>
+            <div class="field">
+                <label for="fd-mat">Maturity Date</label>
+                <input id="fd-mat" type="date" name="maturity_date" required>
+            </div>
+        </div>
+        <div class="field">
+            <label for="fd-tds">TDS Deducted to Date (Optional)</label>
+            <input id="fd-tds" type="number" step="0.01" min="0" name="tds_deducted" value="0">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Add Fixed Deposit</button>
+    </form>
+</section>
+{% endblock %}

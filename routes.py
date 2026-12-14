@@ -732,7 +732,9 @@ def register_routes(app):
             currency_code=cur_code,
         )
         recurring_overview = compute_recurring_overview(recurring, currency_code=cur_code)
-        nw_overview = compute_net_worth_overview(nw_accounts, nw_snaps, user_id=user_id)
+        nw_overview = compute_net_worth_overview(
+            nw_accounts, nw_snaps, user_id=user_id, user_currency=cur_code
+        )
         category_colors = [
             color_map.get(c, "#6366f1") for c in metrics["category_labels"]
         ]
@@ -1153,7 +1155,10 @@ def register_routes(app):
             .order_by(NetWorthSnapshot.month.asc())
             .all()
         )
-        overview = compute_net_worth_overview(accounts, snapshots, user_id=user_id)
+        user_cur = (g.current_user.currency or "INR") if g.current_user else "INR"
+        overview = compute_net_worth_overview(
+            accounts, snapshots, user_id=user_id, user_currency=user_cur
+        )
 
         return render_template(
             "net_worth.html",
@@ -1177,9 +1182,15 @@ def register_routes(app):
             .order_by(NetWorthSnapshot.month.asc())
             .all()
         )
-        overview = compute_net_worth_overview(accounts, snapshots, user_id=user_id)
+        user_cur = (g.current_user.currency or "INR") if g.current_user else "INR"
+        overview = compute_net_worth_overview(
+            accounts, snapshots, user_id=user_id, user_currency=user_cur
+        )
+        period = (request.args.get("period") or "all").strip().lower()
         wealth_dash = compute_wealth_dashboard(
-            user_id=user_id, user_currency=user.currency or "INR"
+            user_id=user_id,
+            user_currency=user.currency or "INR",
+            period=period,
         )
         investment_accounts = [a for a in overview["assets"] if a.bucket == "Investments"]
         manual_inv = sum(float(a.balance or 0.0) for a in investment_accounts)
@@ -1239,7 +1250,8 @@ def register_routes(app):
         )
         db.session.flush()
         all_accounts = NetWorthAccount.query.filter_by(user_id=user_id).all()
-        upsert_current_snapshot(user_id, all_accounts)
+        user_cur = (g.current_user.currency or "INR") if g.current_user else "INR"
+        upsert_current_snapshot(user_id, all_accounts, user_currency=user_cur)
         flash(f"Added {kind.lower()} '{name}'.", "success")
         return redirect(url_for("net_worth_page"))
 
@@ -1265,7 +1277,8 @@ def register_routes(app):
         acc.balance = round(balance, 2)
         acc.updated_at = date.today().strftime("%Y-%m-%d")
         all_accounts = NetWorthAccount.query.filter_by(user_id=user_id).all()
-        upsert_current_snapshot(user_id, all_accounts)
+        user_cur = (g.current_user.currency or "INR") if g.current_user else "INR"
+        upsert_current_snapshot(user_id, all_accounts, user_currency=user_cur)
         flash(f"Updated '{acc.name}' valuation.", "success")
         return redirect(url_for("net_worth_page"))
 
@@ -1279,7 +1292,8 @@ def register_routes(app):
         db.session.delete(acc)
         db.session.flush()
         all_accounts = NetWorthAccount.query.filter_by(user_id=user_id).all()
-        upsert_current_snapshot(user_id, all_accounts)
+        user_cur = (g.current_user.currency or "INR") if g.current_user else "INR"
+        upsert_current_snapshot(user_id, all_accounts, user_currency=user_cur)
         flash("Account removed from Net Worth.", "success")
         return redirect(url_for("net_worth_page"))
 
@@ -1292,7 +1306,10 @@ def register_routes(app):
             flash("Invalid snapshot month.", "error")
             return redirect(url_for("net_worth_page"))
         accounts = NetWorthAccount.query.filter_by(user_id=user_id).all()
-        upsert_current_snapshot(user_id, accounts, month_str=month_str)
+        user_cur = (g.current_user.currency or "INR") if g.current_user else "INR"
+        upsert_current_snapshot(
+            user_id, accounts, month_str=month_str, user_currency=user_cur
+        )
         flash(f"Saved net worth snapshot for {month_str}.", "success")
         return redirect(url_for("net_worth_page"))
 

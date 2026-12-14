@@ -58,8 +58,40 @@ INVESTMENT_ASSET_TYPES = (
     "Mutual Fund",
     "ETF",
     "Index Fund",
+    "Government Bond",
+    "Corporate Bond",
+    "Treasury Bill",
+    "SDL",
+    "Fixed Deposit",
+    "SGB",
+    "Gold",
+    "REIT",
+    "InvIT",
+    "Real Estate",
+    "Private Investment",
     "Other",
 )
+
+BOND_CATEGORIES = (
+    "Government Security",
+    "Treasury Bill",
+    "SDL",
+    "Corporate Bond",
+    "NCD",
+    "SGB",
+)
+
+FD_COMPOUNDING_FREQUENCIES = (
+    "monthly",
+    "quarterly",
+    "half_yearly",
+    "yearly",
+    "simple",
+)
+
+COST_BASIS_METHODS = ("FIFO", "WAC")
+
+CORPORATE_ACTION_TYPES = ("SPLIT", "BONUS", "MERGER", "CONSOLIDATION")
 
 INVESTMENT_TXN_TYPES = (
     "BUY",
@@ -67,6 +99,12 @@ INVESTMENT_TXN_TYPES = (
     "DEPOSIT",
     "WITHDRAW",
     "DIVIDEND",
+    "INTEREST",
+    "COUPON",
+    "FEE",
+    "CORPORATE_ACTION",
+    "PREMATURE_WITHDRAWAL",
+    "CORRECTION",
 )
 
 
@@ -311,7 +349,7 @@ class NetWorthSnapshot(db.Model):
     )
 
 
-class Portfolio(db.Model):
+class InvestmentPortfolio(db.Model):
     __tablename__ = "portfolio"
 
     id = db.Column(db.Integer, primary_key=True)
@@ -319,10 +357,37 @@ class Portfolio(db.Model):
     name = db.Column(db.String(80), nullable=False)
     description = db.Column(db.String(200), nullable=False, default="")
     base_currency = db.Column(db.String(10), nullable=False, default="INR")
+    cost_basis_method = db.Column(db.String(10), nullable=False, default="FIFO")
     created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
 
     __table_args__ = (
         db.UniqueConstraint("user_id", "name", name="uq_user_portfolio_name"),
+    )
+
+
+Portfolio = InvestmentPortfolio
+
+
+class FinancialInstrument(db.Model):
+    """Canonical instrument master preventing duplicate canonical holdings."""
+
+    __tablename__ = "financial_instrument"
+
+    id = db.Column(db.Integer, primary_key=True)
+    canonical_key = db.Column(db.String(100), unique=True, nullable=False)
+    symbol = db.Column(db.String(40), nullable=False, index=True)
+    name = db.Column(db.String(140), nullable=False)
+    asset_class = db.Column(db.String(40), nullable=False, default="Stock")
+    exchange = db.Column(db.String(30), nullable=False, default="NSE")
+    isin = db.Column(db.String(30), nullable=True)
+    amfi_code = db.Column(db.String(30), nullable=True)
+    rbi_series = db.Column(db.String(60), nullable=True)
+    currency = db.Column(db.String(10), nullable=False, default="INR")
+    data_source = db.Column(db.String(60), nullable=False, default="Manual")
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+
+    __table_args__ = (
+        db.Index("ix_fin_inst_symbol_exch", "symbol", "exchange"),
     )
 
 
@@ -334,12 +399,16 @@ class InvestmentAsset(db.Model):
     portfolio_id = db.Column(
         db.Integer, db.ForeignKey("portfolio.id"), nullable=False, index=True
     )
+    instrument_id = db.Column(
+        db.Integer, db.ForeignKey("financial_instrument.id"), nullable=True, index=True
+    )
     symbol = db.Column(db.String(40), nullable=False)
     name = db.Column(db.String(120), nullable=False)
     asset_type = db.Column(db.String(30), nullable=False, default="Stock")
     exchange = db.Column(db.String(30), nullable=False, default="NSE")
     currency = db.Column(db.String(10), nullable=False, default="INR")
     isin = db.Column(db.String(30), nullable=True)
+    amfi_code = db.Column(db.String(30), nullable=True)
     manual_price = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=True)
     manual_price_updated_at = db.Column(db.String(40), nullable=True)
     notes = db.Column(db.String(200), nullable=False, default="")
@@ -362,7 +431,10 @@ class InvestmentTransaction(db.Model):
     asset_id = db.Column(
         db.Integer, db.ForeignKey("investment_asset.id"), nullable=True, index=True
     )
-    txn_type = db.Column(db.String(20), nullable=False)  # BUY | SELL | DEPOSIT | WITHDRAW | DIVIDEND
+    instrument_id = db.Column(
+        db.Integer, db.ForeignKey("financial_instrument.id"), nullable=True, index=True
+    )
+    txn_type = db.Column(db.String(30), nullable=False)
     units = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False, default=0)
     price_per_unit = db.Column(
         db.Numeric(18, 6, asdecimal=True), nullable=False, default=0
@@ -371,11 +443,65 @@ class InvestmentTransaction(db.Model):
     taxes = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
     txn_date = db.Column(db.String(20), nullable=False, index=True)
     notes = db.Column(db.String(200), nullable=False, default="")
+    parent_txn_id = db.Column(db.Integer, nullable=True)
+    is_voided = db.Column(db.Boolean, nullable=False, default=False)
+    correction_reason = db.Column(db.String(200), nullable=True)
     created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
 
     __table_args__ = (
         db.Index("ix_inv_txn_user_asset_date", "user_id", "asset_id", "txn_date"),
         db.Index("ix_inv_txn_user_port_date", "user_id", "portfolio_id", "txn_date"),
+    )
+
+
+class InvestmentLot(db.Model):
+    __tablename__ = "investment_lot"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    portfolio_id = db.Column(
+        db.Integer, db.ForeignKey("portfolio.id"), nullable=False, index=True
+    )
+    asset_id = db.Column(
+        db.Integer, db.ForeignKey("investment_asset.id"), nullable=False, index=True
+    )
+    instrument_id = db.Column(
+        db.Integer, db.ForeignKey("financial_instrument.id"), nullable=True
+    )
+    buy_txn_id = db.Column(
+        db.Integer, db.ForeignKey("investment_transaction.id"), nullable=True, index=True
+    )
+    acquired_date = db.Column(db.String(20), nullable=False)
+    initial_units = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False)
+    remaining_units = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False)
+    unit_cost_basis = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False)
+    currency = db.Column(db.String(10), nullable=False, default="INR")
+    status = db.Column(db.String(20), nullable=False, default="OPEN")
+
+    __table_args__ = (
+        db.Index("ix_inv_lot_user_asset_status", "user_id", "asset_id", "status"),
+    )
+
+
+class AssetPrice(db.Model):
+    __tablename__ = "asset_price"
+
+    id = db.Column(db.Integer, primary_key=True)
+    instrument_id = db.Column(
+        db.Integer, db.ForeignKey("financial_instrument.id"), nullable=True, index=True
+    )
+    symbol = db.Column(db.String(40), nullable=False)
+    exchange = db.Column(db.String(30), nullable=False, default="GLOBAL")
+    currency = db.Column(db.String(10), nullable=False, default="INR")
+    price = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False)
+    source = db.Column(db.String(60), nullable=False)
+    as_of = db.Column(db.String(40), nullable=False)
+    fetched_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+    is_verified = db.Column(db.Boolean, nullable=False, default=True)
+    history_json = db.Column(db.Text, nullable=False, default="[]")
+
+    __table_args__ = (
+        db.Index("ix_asset_price_sym_exch_asof", "symbol", "exchange", "as_of"),
     )
 
 
@@ -396,6 +522,126 @@ class MarketPriceCache(db.Model):
         db.UniqueConstraint("symbol", "exchange", name="uq_market_symbol_exchange"),
         db.Index("ix_market_symbol", "symbol", "exchange"),
     )
+
+
+class AssetValuation(db.Model):
+    __tablename__ = "asset_valuation"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    portfolio_id = db.Column(
+        db.Integer, db.ForeignKey("portfolio.id"), nullable=True, index=True
+    )
+    asset_id = db.Column(
+        db.Integer, db.ForeignKey("investment_asset.id"), nullable=True, index=True
+    )
+    instrument_id = db.Column(
+        db.Integer, db.ForeignKey("financial_instrument.id"), nullable=True
+    )
+    valuation_date = db.Column(db.String(20), nullable=False, index=True)
+    market_value = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False)
+    cost_basis = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
+    accrued_income = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
+    source = db.Column(db.String(60), nullable=False, default="Manual Valuation")
+    is_manual = db.Column(db.Boolean, nullable=False, default=True)
+    notes = db.Column(db.String(200), nullable=False, default="")
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+
+    __table_args__ = (
+        db.Index("ix_asset_val_user_date", "user_id", "valuation_date"),
+    )
+
+
+class InvestmentIncome(db.Model):
+    __tablename__ = "investment_income"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    portfolio_id = db.Column(
+        db.Integer, db.ForeignKey("portfolio.id"), nullable=False, index=True
+    )
+    asset_id = db.Column(
+        db.Integer, db.ForeignKey("investment_asset.id"), nullable=True, index=True
+    )
+    instrument_id = db.Column(
+        db.Integer, db.ForeignKey("financial_instrument.id"), nullable=True
+    )
+    txn_id = db.Column(
+        db.Integer, db.ForeignKey("investment_transaction.id"), nullable=True, index=True
+    )
+    income_type = db.Column(db.String(30), nullable=False)  # DIVIDEND | INTEREST | COUPON | FD_MATURITY
+    gross_amount = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False)
+    tds_amount = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
+    other_charges = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
+    net_amount = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False)
+    currency = db.Column(db.String(10), nullable=False, default="INR")
+    income_date = db.Column(db.String(20), nullable=False, index=True)
+    notes = db.Column(db.String(200), nullable=False, default="")
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
+
+    __table_args__ = (
+        db.Index("ix_inv_inc_user_date", "user_id", "income_date"),
+    )
+
+
+class FixedDepositDetails(db.Model):
+    __tablename__ = "fixed_deposit_details"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    asset_id = db.Column(
+        db.Integer, db.ForeignKey("investment_asset.id"), unique=True, nullable=False
+    )
+    bank_name = db.Column(db.String(100), nullable=False)
+    principal = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False)
+    interest_rate = db.Column(db.Numeric(8, 4, asdecimal=True), nullable=False)
+    compounding_frequency = db.Column(db.String(20), nullable=False, default="quarterly")
+    payout_type = db.Column(db.String(20), nullable=False, default="cumulative")  # cumulative | non_cumulative
+    start_date = db.Column(db.String(20), nullable=False)
+    maturity_date = db.Column(db.String(20), nullable=False)
+    premature_closed = db.Column(db.Boolean, nullable=False, default=False)
+    premature_close_date = db.Column(db.String(20), nullable=True)
+    premature_payout_amount = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=True)
+    tds_deducted = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=0)
+
+
+class BondDetails(db.Model):
+    __tablename__ = "bond_details"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    asset_id = db.Column(
+        db.Integer, db.ForeignKey("investment_asset.id"), unique=True, nullable=False
+    )
+    bond_category = db.Column(db.String(40), nullable=False, default="Government Security")
+    issuer = db.Column(db.String(120), nullable=False, default="Government of India")
+    face_value = db.Column(db.Numeric(18, 4, asdecimal=True), nullable=False, default=1000)
+    coupon_rate = db.Column(db.Numeric(8, 4, asdecimal=True), nullable=False, default=0)
+    coupon_frequency = db.Column(db.String(20), nullable=False, default="semi_annual")
+    issue_date = db.Column(db.String(20), nullable=True)
+    maturity_date = db.Column(db.String(20), nullable=False)
+    isin = db.Column(db.String(30), nullable=True)
+    rbi_reference_note = db.Column(db.String(200), nullable=False, default="")
+
+
+class CorporateAction(db.Model):
+    __tablename__ = "corporate_action"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    asset_id = db.Column(
+        db.Integer, db.ForeignKey("investment_asset.id"), nullable=False, index=True
+    )
+    instrument_id = db.Column(
+        db.Integer, db.ForeignKey("financial_instrument.id"), nullable=True
+    )
+    action_type = db.Column(db.String(20), nullable=False)  # SPLIT | BONUS | MERGER | CONSOLIDATION
+    ratio_numerator = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False)
+    ratio_denominator = db.Column(db.Numeric(18, 6, asdecimal=True), nullable=False)
+    ex_date = db.Column(db.String(20), nullable=False, index=True)
+    notes = db.Column(db.String(200), nullable=False, default="")
+    applied = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.String(40), nullable=False, default=_utc_now_iso)
 
 
 def _seed_plans():
@@ -434,6 +680,9 @@ def _seed_plans():
                 "pro_detailed_reports",
                 "pro_investment_analytics",
                 "pro_enhanced_intelligence",
+                "pro_wealth_twr_xirr",
+                "pro_wealth_ai",
+                "pro_wealth_extended_reports",
             ],
         },
     ]
@@ -452,6 +701,8 @@ def _seed_plans():
                     active=True,
                 )
             )
+        elif p["code"] == "pro":
+            existing.features_json = json.dumps(p["features"])
     db.session.commit()
 
 
@@ -463,9 +714,37 @@ def ensure_schema():
 
     user_cols = {c["name"] for c in inspector.get_columns("user")}
     txn_cols = {c["name"] for c in inspector.get_columns("transaction")}
+    port_cols = {c["name"] for c in inspector.get_columns("portfolio")}
+    inv_asset_cols = {c["name"] for c in inspector.get_columns("investment_asset")}
+    inv_txn_cols = {c["name"] for c in inspector.get_columns("investment_transaction")}
 
     bool_false = "0" if dialect == "sqlite" else "FALSE"
     bool_true = "1" if dialect == "sqlite" else "TRUE"
+
+    if "cost_basis_method" not in port_cols:
+        db.session.execute(
+            text("ALTER TABLE portfolio ADD COLUMN cost_basis_method VARCHAR(10) NOT NULL DEFAULT 'FIFO'")
+        )
+
+    for col_name, col_ddl in (
+        ("instrument_id", "INTEGER"),
+        ("amfi_code", "VARCHAR(30)"),
+    ):
+        if col_name not in inv_asset_cols:
+            db.session.execute(
+                text(f"ALTER TABLE investment_asset ADD COLUMN {col_name} {col_ddl}")
+            )
+
+    for col_name, col_ddl in (
+        ("instrument_id", "INTEGER"),
+        ("parent_txn_id", "INTEGER"),
+        ("is_voided", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+        ("correction_reason", "VARCHAR(200)"),
+    ):
+        if col_name not in inv_txn_cols:
+            db.session.execute(
+                text(f"ALTER TABLE investment_transaction ADD COLUMN {col_name} {col_ddl}")
+            )
 
     user_migrations = (
         ("email", "VARCHAR(120)"),
@@ -511,6 +790,11 @@ def ensure_schema():
         "CREATE INDEX IF NOT EXISTS ix_inv_txn_user_asset_date ON investment_transaction (user_id, asset_id, txn_date)",
         "CREATE INDEX IF NOT EXISTS ix_inv_txn_user_port_date ON investment_transaction (user_id, portfolio_id, txn_date)",
         "CREATE INDEX IF NOT EXISTS ix_market_symbol ON market_price_cache (symbol, exchange)",
+        "CREATE INDEX IF NOT EXISTS ix_fin_inst_symbol_exch ON financial_instrument (symbol, exchange)",
+        "CREATE INDEX IF NOT EXISTS ix_inv_lot_user_asset_status ON investment_lot (user_id, asset_id, status)",
+        "CREATE INDEX IF NOT EXISTS ix_asset_price_sym_exch_asof ON asset_price (symbol, exchange, as_of)",
+        "CREATE INDEX IF NOT EXISTS ix_asset_val_user_date ON asset_valuation (user_id, valuation_date)",
+        "CREATE INDEX IF NOT EXISTS ix_inv_inc_user_date ON investment_income (user_id, income_date)",
     )
     for ddl in index_ddls:
         db.session.execute(text(ddl))
