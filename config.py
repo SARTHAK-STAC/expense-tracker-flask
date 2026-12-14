@@ -60,13 +60,20 @@ class BaseConfig:
     MAIL_SERVER = os.environ.get("MAIL_SERVER", "")
     MAIL_PORT = int(os.environ.get("MAIL_PORT", "587"))
     MAIL_USE_TLS = os.environ.get("MAIL_USE_TLS", "1") == "1"
+    MAIL_USE_SSL = os.environ.get("MAIL_USE_SSL", "0") == "1"
     MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
     MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
     MAIL_FROM = os.environ.get("MAIL_FROM", "no-reply@example.com")
 
+    BACKUP_DIR = os.environ.get("BACKUP_DIR", "backups")
+    BACKUP_RETENTION_COUNT = int(os.environ.get("BACKUP_RETENTION_COUNT", "14"))
+    HEALTH_METRICS_TOKEN = os.environ.get("HEALTH_METRICS_TOKEN", "")
+    ERROR_MONITOR_WEBHOOK_URL = os.environ.get("ERROR_MONITOR_WEBHOOK_URL", "")
+
     DEBUG = False
     TESTING = False
     TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
+    PREFERRED_URL_SCHEME = "http"
 
 
 class DevelopmentConfig(BaseConfig):
@@ -89,8 +96,9 @@ class ProductionConfig(BaseConfig):
     ENV_NAME = "production"
     DEBUG = False
     TESTING = False
-    TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
+    TRUST_PROXY = os.environ.get("TRUST_PROXY", "1") == "1"
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "1") == "1"
+    PREFERRED_URL_SCHEME = "https" if SESSION_COOKIE_SECURE else "http"
     SQLALCHEMY_DATABASE_URI = normalize_database_url(
         os.environ.get("DATABASE_URL")
     )
@@ -106,12 +114,35 @@ class ProductionConfig(BaseConfig):
             raise RuntimeError(
                 "SECRET_KEY environment variable must be set to a strong secret (>= 16 chars) in production."
             )
-        if not cls.SQLALCHEMY_DATABASE_URI.startswith("sqlite"):
+        db_url = normalize_database_url(os.environ.get("DATABASE_URL"))
+        cls.SQLALCHEMY_DATABASE_URI = db_url
+        if os.environ.get("REQUIRE_POSTGRES", "0") == "1" and db_url.startswith("sqlite"):
+            raise RuntimeError(
+                "REQUIRE_POSTGRES=1 is set: production requires a PostgreSQL DATABASE_URL."
+            )
+        if not db_url.startswith("sqlite"):
             cls.SQLALCHEMY_ENGINE_OPTIONS = {
                 "pool_pre_ping": True,
                 "pool_size": int(os.environ.get("DB_POOL_SIZE", "5")),
                 "max_overflow": int(os.environ.get("DB_MAX_OVERFLOW", "10")),
+                "pool_recycle": int(os.environ.get("DB_POOL_RECYCLE", "1800")),
             }
+
+
+def validate_runtime_environment(app) -> list[str]:
+    """Return non-fatal configuration diagnostics without leaking any secret values."""
+    warnings = []
+    env_name = app.config.get("ENV_NAME", "development")
+    db_uri = app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    mail_backend = (app.config.get("MAIL_BACKEND") or "dev").lower()
+    if env_name == "production":
+        if not app.config.get("SESSION_COOKIE_SECURE"):
+            warnings.append("SESSION_COOKIE_SECURE is disabled in production.")
+        if db_uri.startswith("sqlite"):
+            warnings.append("SQLite active in production mode; configure PostgreSQL DATABASE_URL for concurrency.")
+        if mail_backend != "smtp" or not app.config.get("MAIL_SERVER"):
+            warnings.append("External SMTP delivery is not configured.")
+    return warnings
 
 
 def get_config(env_name: str | None = None):

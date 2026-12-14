@@ -645,3 +645,30 @@ class MarketDataService:
             }
             for r in cached_rows
         ], None
+
+
+def get_market_provider_status() -> dict:
+    """Summarize market data mode, cache health, and licensed integration guidance."""
+    mode = os.environ.get("MARKET_DATA_PROVIDER", "manual").strip().lower()
+    ttl = int(os.environ.get("MARKET_CACHE_TTL_MINUTES", "60"))
+    rows = MarketPriceCache.query.all()
+    now = _now_utc()
+    stale = 0
+    for r in rows:
+        dt = _parse_iso(r.fetched_at) or _parse_iso(r.as_of)
+        if not dt or ((now - dt).total_seconds() // 60) > ttl:
+            stale += 1
+    return {
+        "configured_mode": mode,
+        "cache_ttl_minutes": ttl,
+        "cached_symbols": len(rows),
+        "stale_symbols": stale,
+        "live_fx_enabled": False,
+        "amfi_feed_supported": True,
+        "rbi_reference_supported": True,
+        "licensed_indian_equity_options": [
+            "NSE Data & Analytics / BSE Market Data (direct exchange license)",
+            "Authorized broker APIs (e.g., Zerodha Kite Connect, Upstox, DhanHQ) for account-authenticated users",
+            "Commercial multi-market APIs (e.g., Twelve Data / Finnhub commercial plans)",
+        ],
+    }

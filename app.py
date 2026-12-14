@@ -1,14 +1,22 @@
+import hmac
 import os
 import re
+import time
 
-from flask import Flask, jsonify, render_template, request
-from sqlalchemy import event, text
+from flask import Flask, g, jsonify, render_template, request
+from sqlalchemy import event, inspect, text
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from config import TestingConfig, get_config, load_dev_secret_key
+from config import (
+    TestingConfig,
+    get_config,
+    load_dev_secret_key,
+    validate_runtime_environment,
+)
 from models import db, ensure_schema
 from routes import register_routes
 from services.logging_config import configure_logging
+from services.observability import MetricsCollector, report_error_event
 
 
 def _wants_json_response() -> bool:
@@ -44,9 +52,12 @@ def register_error_handlers(flask_app: Flask):
             500: "An unexpected error occurred. No sensitive data was exposed.",
         }
         if code >= 500:
-            flask_app.logger.error(
-                "Unhandled server error",
-                extra={"extra_data": {"path": request.path, "status": code}},
+            report_error_event(
+                flask_app,
+                "unhandled_http_error",
+                code,
+                request.path,
+                exc=getattr(error, "original_exception", None) or error,
             )
 
         if _wants_json_response():
@@ -89,11 +100,14 @@ def register_health_routes(flask_app: Flask):
     def health_db_check():
         try:
             db.session.execute(text("SELECT 1"))
+            tables = inspect(db.engine).get_table_names()
             return jsonify(
                 {
                     "status": "ok",
                     "database": "connected",
                     "dialect": db.engine.dialect.name,
+                    "table_count": len(tables),
+                    "warnings": validate_runtime_environment(flask_app),
                 }
             )
         except Exception as exc:
@@ -103,6 +117,19 @@ def register_health_routes(flask_app: Flask):
                 extra={"extra_data": {"error": sanitized_err}},
             )
             return jsonify({"status": "error", "database": "unreachable"}), 503
+
+    @flask_app.route("/health/metrics")
+    def health_metrics():
+        expected = (flask_app.config.get("HEALTH_METRICS_TOKEN") or "").strip()
+        env_name = flask_app.config.get("ENV_NAME", "development")
+        if env_name == "production" or expected:
+            auth_hdr = request.headers.get("Authorization") or ""
+            bearer = auth_hdr[7:].strip() if auth_hdr.startswith("Bearer ") else ""
+            provided = request.headers.get("X-Metrics-Token") or bearer
+            if not expected or not provided or not hmac.compare_digest(expected, provided):
+                return jsonify({"error": "Unauthorized metrics access"}), 403
+        collector = flask_app.extensions.get("metrics")
+        return jsonify(collector.snapshot() if collector else {})
 
 
 def register_security_headers(flask_app: Flask):
@@ -148,8 +175,12 @@ def create_app(test_config: dict | None = None, env_name: str | None = None) -> 
 
     # Ensure engine options remain valid for SQLite (pool_size isn't valid for SQLite)
     db_uri = flask_app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    is_file_sqlite = db_uri.startswith("sqlite") and ":memory:" not in db_uri
     if db_uri.startswith("sqlite"):
-        flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+        flask_app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+            "pool_pre_ping": True,
+            "connect_args": {"timeout": 15, "check_same_thread": False},
+        }
 
     if flask_app.config.get("TRUST_PROXY"):
         flask_app.wsgi_app = ProxyFix(
@@ -157,6 +188,22 @@ def create_app(test_config: dict | None = None, env_name: str | None = None) -> 
         )
 
     configure_logging(flask_app)
+    flask_app.extensions["metrics"] = MetricsCollector()
+
+    @flask_app.before_request
+    def _track_req_start():
+        g._req_start_ts = time.perf_counter()
+
+    @flask_app.after_request
+    def _record_req_metrics(response):
+        started = getattr(g, "_req_start_ts", None)
+        if started is not None:
+            dur_ms = (time.perf_counter() - started) * 1000.0
+            collector = flask_app.extensions.get("metrics")
+            if collector:
+                collector.record(response.status_code, dur_ms)
+        return response
+
     db.init_app(flask_app)
 
     if db_uri.startswith("sqlite"):
@@ -165,6 +212,9 @@ def create_app(test_config: dict | None = None, env_name: str | None = None) -> 
             def _set_sqlite_pragma(dbapi_connection, _connection_record):
                 cursor = dbapi_connection.cursor()
                 cursor.execute("PRAGMA foreign_keys=ON")
+                if is_file_sqlite:
+                    cursor.execute("PRAGMA journal_mode=WAL")
+                    cursor.execute("PRAGMA synchronous=NORMAL")
                 cursor.close()
 
     register_security_headers(flask_app)

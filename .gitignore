@@ -2,5 +2,10 @@ __pycache__/
 *.py[cod]
 instance/
 *.db
+backups/
+*.sql
+*.dump
+*.bak
+*.sha256
 .env
 venv/

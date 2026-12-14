@@ -636,6 +636,14 @@ def register_routes(app):
             db.session.commit()
             revoke_all_sessions(user.id)
 
+            if user.email:
+                send_email(
+                    current_app,
+                    user.email,
+                    f"Password reset for your {current_app.config.get('APP_NAME', 'Ledger')} account",
+                    "Your account password was recently reset and all prior sessions were logged out.",
+                )
+
             flash("Password updated! Please sign in with your new password.", "success")
             return redirect(url_for("login"))
 
@@ -1977,6 +1985,13 @@ def register_routes(app):
             user.password = generate_password_hash(new_pw)
             db.session.commit()
             revoke_other_sessions(user.id, session.get("session_token"))
+            if user.email:
+                send_email(
+                    current_app,
+                    user.email,
+                    f"Security alert: {current_app.config.get('APP_NAME', 'Ledger')} password changed",
+                    "Your account password was changed and other active sessions were logged out.",
+                )
             flash("Password changed and other sessions logged out.", "success")
             return redirect(url_for("security_page"))
 

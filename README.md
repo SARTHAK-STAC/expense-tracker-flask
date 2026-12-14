@@ -143,14 +143,35 @@ Copy `expense-tracker-flask-main/.env.example` to `.env` (never commit real secr
 
 ---
 
-## Deployment, Backups & Rollback
+## Deployment, Backups, Observability & Rollback
 
-1. Provision a PostgreSQL database and set `APP_ENV=production`, a strong `SECRET_KEY` (`>= 16` chars), `SESSION_COOKIE_SECURE=1`, `TRUST_PROXY=1` (behind TLS proxy), and `DATABASE_URL`.
-2. Install production packages: `pip install -r expense-tracker-flask-main/requirements-prod.txt`.
-3. Take a PostgreSQL backup before schema changes (`pg_dump "$DATABASE_URL" > pre_deploy_backup.sql`) or download per-user JSON backups via `/backup/export`.
-4. Start with Gunicorn behind HTTPS reverse proxy:
-   ```bash
-   gunicorn --chdir expense-tracker-flask-main app:app --bind 0.0.0.0:8000 --workers 2
-   ```
-5. Configure platform health checks against `GET /health` and `GET /health/db`.
-6. **Rollback**: Redeploy the previous Git release tag/commit and, if schema rollback is needed, restore the pre-deploy database snapshot (`psql "$DATABASE_URL" < pre_deploy_backup.sql`). Note: Live PostgreSQL runtime, external SMTP, AMFI HTTP feed, Yahoo HTTP quotes, and payment gateway billing require live target environment credentials and were not executed live in the offline audit sandbox.
+1. **Pre-Flight Environment & PostgreSQL Check**:
+   - Provision PostgreSQL and set `APP_ENV=production`, a strong `SECRET_KEY` (`>= 16` chars), `SESSION_COOKIE_SECURE=1`, `TRUST_PROXY=1`, `REQUIRE_POSTGRES=1`, and `DATABASE_URL`.
+   - Install production packages: `pip install -r expense-tracker-flask-main/requirements-prod.txt`.
+   - Verify PostgreSQL connectivity & `NUMERIC` precision:
+     ```powershell
+     python expense-tracker-flask-main/scripts/check_postgres.py --url "$DATABASE_URL"
+     ```
+2. **Automated Backups & Verified Restoration**:
+   - Create checksummed SQLite or PostgreSQL backups with retention pruning:
+     ```powershell
+     python expense-tracker-flask-main/scripts/backup_db.py --sqlite instance/database.db --out backups --keep 14
+     python expense-tracker-flask-main/scripts/backup_db.py --postgres "$DATABASE_URL" --out backups --keep 14
+     ```
+   - Verify SHA-256 & integrity and restore into an isolated target database before modifying production:
+     ```powershell
+     python expense-tracker-flask-main/scripts/restore_db.py --backup backups/backup_YYYYMMDDTHHMMSSZ.db --target instance/restored_verify.db
+     ```
+3. **Production Startup & HTTPS Reverse Proxy**:
+   - Start with WSGI entrypoint (`wsgi:app`) using `gunicorn` (`Procfile` / `Dockerfile`) behind Nginx TLS termination (`deploy/nginx.conf.example`):
+     ```bash
+     gunicorn --chdir expense-tracker-flask-main wsgi:app --bind 0.0.0.0:8000 --workers 2 --threads 4 --timeout 60
+     ```
+4. **Health & Observability**:
+   - Liveness: `GET /health`
+   - Database readiness & environment diagnostics: `GET /health/db`
+   - Operational metrics (requires `Authorization: Bearer <HEALTH_METRICS_TOKEN>` in production): `GET /health/metrics`
+   - Optional external error webhook via `ERROR_MONITOR_WEBHOOK_URL` (no PII, tokens, or financial amounts logged).
+5. **Rollback**:
+   - Redeploy the prior Git commit/container image, and if schema rollback is required, restore the pre-deploy database snapshot (`restore_db.py` for SQLite or `pg_restore` / `psql` for PostgreSQL).
+   - **External Integration Disclosure**: Live PostgreSQL server, external SMTP server, live AMFI/equities API feeds, and live payment gateways require external credentials/network access and were not executed live in the offline sandbox.

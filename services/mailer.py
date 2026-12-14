@@ -17,10 +17,12 @@ def send_email(app, to_email: str, subject: str, body_text: str) -> dict:
         port = int(app.config.get("MAIL_PORT", 587))
         username = app.config.get("MAIL_USERNAME", "")
         password = app.config.get("MAIL_PASSWORD", "")
+        use_ssl = bool(app.config.get("MAIL_USE_SSL", False)) or port == 465
 
         try:
-            with smtplib.SMTP(mail_server, port, timeout=10) as smtp:
-                if app.config.get("MAIL_USE_TLS", True):
+            smtp_cls = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
+            with smtp_cls(mail_server, port, timeout=10) as smtp:
+                if not use_ssl and app.config.get("MAIL_USE_TLS", True):
                     smtp.starttls()
                 if username and password:
                     smtp.login(username, password)
@@ -33,9 +35,9 @@ def send_email(app, to_email: str, subject: str, body_text: str) -> dict:
         except Exception as exc:
             app.logger.error(
                 "SMTP delivery failed",
-                extra={"extra_data": {"error": str(exc), "to": to_email}},
+                extra={"extra_data": {"error_type": type(exc).__name__, "to": to_email}},
             )
-            return {"sent": False, "backend": "smtp", "error": str(exc)}
+            return {"sent": False, "backend": "smtp", "error": type(exc).__name__}
 
     # Development / Memory backend: never pretend an external email was sent
     outbox = app.extensions.setdefault("mail_outbox", [])
