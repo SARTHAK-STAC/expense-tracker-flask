@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %}Net Worth · FinPulse{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Balance Sheet</span>
+        <h1>Net Worth Dashboard</h1>
+    </div>
+    <form action="{{ url_for('record_net_worth_snapshot') }}" method="POST" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="month" value="{{ current_month }}">
+        <button type="submit" class="btn btn-secondary">
+            <i class="fa-solid fa-camera"></i>
+            <span>Record {{ current_month }} Snapshot</span>
+        </button>
+    </form>
+</div>
+
+<div class="flash flash-info">
+    <i class="fa-solid fa-circle-info"></i>
+    <span>Manual asset and liability valuations are tracked independently from your transaction cashflow balance so balances never double-count.</span>
+</div>
+
+<section class="kpi-grid">
+    <article class="kpi-card kpi-primary">
+        <div class="kpi-head"><span>Net Worth (Assets − Liabilities)</span><span class="kpi-icon"><i class="fa-solid fa-scale-balanced"></i></span></div>
+        <div class="kpi-value">₹{{ "{:,.2f}".format(overview.net_worth) }}</div>
+        <div class="kpi-foot">
+            {% if overview.monthly_change is not none %}
+                <span class="pill {% if overview.monthly_change >= 0 %}pill-success{% else %}pill-danger{% endif %}">
+                    {% if overview.monthly_change >= 0 %}+{% endif %}₹{{ "{:,.2f}".format(overview.monthly_change) }}
+                    {% if overview.monthly_change_pct is not none %}({{ overview.monthly_change_pct }}%){% endif %} vs prior snapshot
+                </span>
+            {% else %}
+                Record monthly snapshots to track change
+            {% endif %}
+        </div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Total Assets</span><span class="kpi-icon icon-green"><i class="fa-solid fa-vault"></i></span></div>
+        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(overview.total_assets) }}</div>
+        <div class="kpi-foot">{{ overview.assets|length }} asset account(s)</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Total Liabilities</span><span class="kpi-icon icon-red"><i class="fa-solid fa-credit-card"></i></span></div>
+        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(overview.total_liabilities) }}</div>
+        <div class="kpi-foot">{{ overview.liabilities|length }} liability account(s)</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Debt-to-Asset Ratio</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-percent"></i></span></div>
+        <div class="kpi-value">{{ overview.debt_ratio }}%</div>
+        <div class="kpi-foot">Lower ratio indicates stronger solvency</div>
+    </article>
+</section>
+
+<section class="grid-2-asym">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Add Asset or Liability</h2>
+                <p class="muted">Track cash, bank balances, investments, loans &amp; debts</p>
+            </div>
+        </div>
+        <form action="{{ url_for('add_net_worth_account') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="field">
+                <label for="nw-name">Account / Item Name</label>
+                <input id="nw-name" type="text" name="name" placeholder="e.g., HDFC Savings, Nifty Index Fund, Home Loan" maxlength="80" required>
+            </div>
+
+            <div class="field">
+                <label for="nw-bucket">Category Bucket</label>
+                <select id="nw-bucket" name="bucket">
+                    <optgroup label="Assets">
+                        {% for b in asset_buckets %}
+                            <option value="{{ b }}">{{ b }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="Liabilities">
+                        {% for b in liability_buckets %}
+                            <option value="{{ b }}">{{ b }}</option>
+                        {% endfor %}
+                    </optgroup>
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="nw-bal">Current Valuation / Balance (₹)</label>
+                <input id="nw-bal" type="number" step="0.01" min="0" name="balance" placeholder="0.00" required>
+            </div>
+
+            <div class="field">
+                <label for="nw-notes">Notes (optional)</label>
+                <input id="nw-notes" type="text" name="notes" placeholder="Institution or interest rate note" maxlength="160">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-plus"></i>
+                <span>Add to Balance Sheet</span>
+            </button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Historical Net Worth Trend</h2>
+                <p class="muted">Monthly snapshots of Assets, Liabilities &amp; Net Worth</p>
+            </div>
+        </div>
+        {% if overview.trend_labels %}
+            <div class="chart-wrap">
+                <canvas id="nwTrendChart"></canvas>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <i class="fa-solid fa-chart-line"></i>
+                <p>Add an asset or liability to start tracking monthly net worth snapshots.</p>
+            </div>
+        {% endif %}
+    </article>
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Assets Breakdown</h2>
+                <p class="muted">Total ₹{{ "{:,.2f}".format(overview.total_assets) }}</p>
+            </div>
+        </div>
+        {% if overview.assets %}
+        <div class="mini-list">
+            {% for acc in overview.assets %}
+            <div class="budget-row">
+                <div class="budget-row-top">
+                    <div>
+                        <strong>{{ acc.name }}</strong>
+                        <span class="tag">{{ acc.bucket }}</span>
+                    </div>
+                    <strong class="text-green">₹{{ "{:,.2f}".format(acc.balance) }}</strong>
+                </div>
+                {% if acc.notes %}<small class="muted">{{ acc.notes }}</small>{% endif %}
+                <div class="row-actions end">
+                    <form action="{{ url_for('update_net_worth_account', id=acc.id) }}" method="POST" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="number" step="0.01" min="0" name="balance" value="{{ acc.balance }}" class="compact-input" aria-label="Update valuation">
+                        <button type="submit" class="btn btn-secondary btn-sm">Update</button>
+                    </form>
+                    <form action="{{ url_for('delete_net_worth_account', id=acc.id) }}" method="POST" onsubmit="return confirm('Remove {{ acc.name }}?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="icon-btn danger-ghost" aria-label="Delete account"><i class="fa-solid fa-trash"></i></button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state compact"><p>No assets added yet.</p></div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Liabilities Breakdown</h2>
+                <p class="muted">Total ₹{{ "{:,.2f}".format(overview.total_liabilities) }}</p>
+            </div>
+        </div>
+        {% if overview.liabilities %}
+        <div class="mini-list">
+            {% for acc in overview.liabilities %}
+            <div class="budget-row">
+                <div class="budget-row-top">
+                    <div>
+                        <strong>{{ acc.name }}</strong>
+                        <span class="tag">{{ acc.bucket }}</span>
+                    </div>
+                    <strong class="text-red">₹{{ "{:,.2f}".format(acc.balance) }}</strong>
+                </div>
+                {% if acc.notes %}<small class="muted">{{ acc.notes }}</small>{% endif %}
+                <div class="row-actions end">
+                    <form action="{{ url_for('update_net_worth_account', id=acc.id) }}" method="POST" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="number" step="0.01" min="0" name="balance" value="{{ acc.balance }}" class="compact-input" aria-label="Update balance">
+                        <button type="submit" class="btn btn-secondary btn-sm">Update</button>
+                    </form>
+                    <form action="{{ url_for('delete_net_worth_account', id=acc.id) }}" method="POST" onsubmit="return confirm('Remove {{ acc.name }}?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="icon-btn danger-ghost" aria-label="Delete liability"><i class="fa-solid fa-trash"></i></button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state compact"><p>No liabilities recorded.</p></div>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if overview.trend_labels %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var palette = window.FinPulseCharts.getPalette();
+    new Chart(document.getElementById('nwTrendChart'), {
+        type: 'line',
+        data: {
+            labels: {{ overview.trend_labels | tojson }},
+            datasets: [
+                {
+                    label: 'Net Worth',
+                    data: {{ overview.trend_net_worth | tojson }},
+                    borderColor: '#6366f1',
+                    backgroundColor: 'rgba(99, 102, 241, 0.14)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 4
+                },
+                {
+                    label: 'Assets',
+                    data: {{ overview.trend_assets | tojson }},
+                    borderColor: '#10b981',
+                    tension: 0.3
+                },
+                {
+                    label: 'Liabilities',
+                    data: {{ overview.trend_liabilities | tojson }},
+                    borderColor: '#ef4444',
+                    tension: 0.3
+                }
+            ]
+        },
+        options: window.FinPulseCharts.baseOptions(palette)
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

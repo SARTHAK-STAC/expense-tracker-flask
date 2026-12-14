@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Financial Calendar · FinPulse{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Schedule &amp; Cashflow Timeline</span>
+        <h1>{{ cal.month_label }}</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('calendar_page', month=cal.prev_month) }}" class="btn btn-secondary">
+            <i class="fa-solid fa-chevron-left"></i>
+            <span>Prev</span>
+        </a>
+        <a href="{{ url_for('calendar_page', month=cal.today_month) }}" class="btn btn-secondary">Today</a>
+        <a href="{{ url_for('calendar_page', month=cal.next_month) }}" class="btn btn-secondary">
+            <span>Next</span>
+            <i class="fa-solid fa-chevron-right"></i>
+        </a>
+    </div>
+</div>
+
+<section class="panel">
+    <div class="chip-list">
+        <span class="pill pill-success">Income</span>
+        <span class="pill pill-danger">Expense</span>
+        <span class="pill pill-warn">Recurring Bill</span>
+        <span class="pill pill-indigo">Goal / Budget Deadline</span>
+        <span class="muted">· {{ cal.event_count }} scheduled event(s) this month</span>
+    </div>
+
+    <!-- Desktop Month Grid -->
+    <div class="cal-grid-wrap">
+        <div class="cal-weekdays">
+            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div class="cal-grid">
+            {% for week in cal.weeks %}
+                {% for cell in week %}
+                <div class="cal-cell {% if not cell.in_month %}cal-muted{% endif %} {% if cell.is_today %}cal-today{% endif %}">
+                    <div class="cal-cell-head">
+                        <span class="cal-day-num">{{ cell.day }}</span>
+                        {% if cell.expense > 0 %}<small class="text-red">-₹{{ "{:,.0f}".format(cell.expense) }}</small>{% endif %}
+                    </div>
+                    <div class="cal-events">
+                        {% for ev in cell.events[:3] %}
+                            <div class="cal-ev cal-ev-{{ ev.kind }}" title="{{ ev.title }} (₹{{ '{:,.2f}'.format(ev.amount) }})">
+                                <span>{{ ev.title }}</span>
+                            </div>
+                        {% endfor %}
+                        {% if cell.events|length > 3 %}
+                            <small class="muted">+{{ cell.events|length - 3 }} more</small>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<!-- Agenda List (great on phone & detailed desktop inspection) -->
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Monthly Event Agenda</h2>
+            <p class="muted">Transactions, upcoming bills, budget cycles, and goal deadlines</p>
+        </div>
+    </div>
+
+    {% if cal.agenda %}
+    <div class="mini-list">
+        {% for day in cal.agenda %}
+        <div class="budget-row">
+            <div class="budget-row-top">
+                <strong>{{ day.weekday }} ({{ day.date }})</strong>
+                <div class="row-actions">
+                    {% if day.income > 0 %}<span class="pill pill-success">+₹{{ "{:,.2f}".format(day.income) }}</span>{% endif %}
+                    {% if day.expense > 0 %}<span class="pill pill-danger">-₹{{ "{:,.2f}".format(day.expense) }}</span>{% endif %}
+                </div>
+            </div>
+            <div class="mini-list">
+                {% for ev in day.events %}
+                <div class="mini-row">
+                    <span>
+                        <span class="pill {% if ev.kind == 'income' %}pill-success{% elif ev.kind == 'expense' %}pill-danger{% elif ev.kind == 'bill' %}pill-warn{% else %}pill-indigo{% endif %}">
+                            {{ ev.meta }}
+                        </span>
+                        {{ ev.title }}
+                    </span>
+                    <strong>₹{{ "{:,.2f}".format(ev.amount) }}</strong>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state compact">
+        <i class="fa-solid fa-calendar"></i>
+        <p>No transactions, bills, or deadlines recorded in {{ cal.month_label }}.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

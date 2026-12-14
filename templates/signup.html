@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Create Account · FinPulse{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block auth_content %}
+<div class="auth-layout">
+    <div class="auth-card">
+        <div class="auth-top">
+            <div class="brand">
+                <span class="brand-icon"><i class="fa-solid fa-chart-line"></i></span>
+                <span class="brand-text">
+                    <strong>FinPulse</strong>
+                    <small>Personal Expense Tracker</small>
+                </span>
+            </div>
+            <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme">
+                <i class="fa-solid fa-moon" id="themeIcon"></i>
+            </button>
+        </div>
+
+        <h1>Create your account</h1>
+        <p class="auth-subtitle">Start tracking spending, budgets, and savings goals on phone or laptop.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack">
+                    {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}">
+                            <i class="fa-solid {% if category == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+                            <span>{{ message }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST" action="{{ url_for('signup') }}" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="field">
+                <label for="username">Username</label>
+                <input
+                    id="username"
+                    type="text"
+                    name="username"
+                    value="{{ username or '' }}"
+                    placeholder="Choose a username"
+                    maxlength="50"
+                    autocomplete="username"
+                    required
+                >
+            </div>
+
+            <div class="field">
+                <label for="password">Password</label>
+                <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    placeholder="At least 4 characters"
+                    minlength="4"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">
+                <span>Create Account</span>
+                <i class="fa-solid fa-user-plus"></i>
+            </button>
+        </form>
+
+        <p class="auth-footer">
+            Already have an account? <a href="{{ url_for('login') }}">Sign in</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Financial Goals · FinPulse{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Savings Targets</span>
+        <h1>Financial Goals</h1>
+    </div>
+</div>
+
+<section class="kpi-grid">
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Total Target</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-flag-checkered"></i></span></div>
+        <div class="kpi-value">₹{{ "{:,.2f}".format(goals_summary.total_target) }}</div>
+        <div class="kpi-foot">{{ goals_summary.goals|length }} active goal(s)</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Total Saved</span><span class="kpi-icon icon-green"><i class="fa-solid fa-piggy-bank"></i></span></div>
+        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(goals_summary.total_saved) }}</div>
+        <div class="kpi-foot">{{ goals_summary.overall_pct }}% overall completion</div>
+    </article>
+</section>
+
+<section class="grid-2-asym">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Create Savings Goal</h2>
+                <p class="muted">Track multiple targets with deadlines</p>
+            </div>
+        </div>
+        <form action="{{ url_for('add_goal') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="field">
+                <label for="g-title">Goal Name</label>
+                <input id="g-title" type="text" name="title" placeholder="e.g., Emergency Fund, New Laptop" maxlength="80" required>
+            </div>
+
+            <div class="row-2">
+                <div class="field">
+                    <label for="g-target">Target Amount (₹)</label>
+                    <input id="g-target" type="number" step="0.01" min="1" name="target_amount" placeholder="50000" required>
+                </div>
+                <div class="field">
+                    <label for="g-saved">Already Saved (₹)</label>
+                    <input id="g-saved" type="number" step="0.01" min="0" name="saved_amount" value="0">
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="g-date">Target Date</label>
+                <input id="g-date" type="date" name="target_date" min="{{ today }}" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-plus"></i>
+                <span>Create Goal</span>
+            </button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Your Goals</h2>
+                <p class="muted">Update progress anytime</p>
+            </div>
+        </div>
+
+        {% if goals_summary.goals %}
+        <div class="goals-grid">
+            {% for goal in goals_summary.goals %}
+            <div class="goal-card">
+                <div class="goal-card-head">
+                    <div>
+                        <h3>{{ goal.title }}</h3>
+                        <span class="pill {% if goal.status == 'completed' %}pill-success{% elif goal.status == 'overdue' %}pill-danger{% else %}pill-indigo{% endif %}">
+                            {% if goal.status == 'completed' %}Completed
+                            {% elif goal.status == 'overdue' %}Past Target Date
+                            {% else %}{{ goal.days_left }} days left{% endif %}
+                        </span>
+                    </div>
+                    <form action="{{ url_for('delete_goal', id=goal.id) }}" method="POST" onsubmit="return confirm('Delete goal {{ goal.title }}?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="icon-btn danger-ghost" aria-label="Delete goal">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <div class="summary-strip">
+                    <span>₹{{ "{:,.2f}".format(goal.saved_amount) }} / ₹{{ "{:,.2f}".format(goal.target_amount) }}</span>
+                    <strong>{{ goal.pct }}%</strong>
+                </div>
+
+                <div class="progress-track lg">
+                    <div class="progress-fill {% if goal.status == 'completed' %}fill-ok{% else %}fill-indigo{% endif %}"
+                         style="width: {{ goal.bar_pct }}%"></div>
+                </div>
+
+                <small class="muted">
+                    Remaining: ₹{{ "{:,.2f}".format(goal.remaining) }} · Target: {{ goal.target_date }}
+                </small>
+
+                <form action="{{ url_for('contribute_goal', id=goal.id) }}" method="POST" class="goal-contrib-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="number" step="0.01" min="0.01" name="amount" placeholder="Amount ₹" required>
+                    <button type="submit" name="action" value="add" class="btn btn-primary btn-sm">+ Add</button>
+                    <button type="submit" name="action" value="withdraw" class="btn btn-secondary btn-sm">- Withdraw</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fa-solid fa-bullseye"></i>
+            <p>No savings goals yet. Create your first target on the left.</p>
+        </div>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

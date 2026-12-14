@@ -1,0 +1,439 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · FinPulse{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Overview · {{ metrics.current_month }}</span>
+        <h1>Financial Dashboard</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('net_worth_page') }}" class="btn btn-secondary">
+            <i class="fa-solid fa-landmark"></i>
+            <span>Net Worth: ₹{{ "{:,.0f}".format(nw_overview.net_worth) }}</span>
+        </a>
+        <a href="{{ url_for('reports_page') }}" class="btn btn-secondary">
+            <i class="fa-solid fa-file-contract"></i>
+            <span>Reports</span>
+        </a>
+        <a href="{{ url_for('transactions_page') }}" class="btn btn-primary">
+            <i class="fa-solid fa-plus"></i>
+            <span>Full Ledger</span>
+        </a>
+    </div>
+</div>
+
+{% if recurring_overview.notifications %}
+<section class="alert-banner-stack">
+    {% for note in recurring_overview.notifications[:2] %}
+        <div class="flash flash-{{ 'warn' if note.severity != 'danger' else 'error' }}">
+            <i class="fa-solid fa-bell"></i>
+            <span><strong>{{ note.title }}</strong> · {{ note.detail }}</span>
+            <a href="{{ url_for('recurring_page') }}" class="text-link ml-auto">Manage</a>
+        </div>
+    {% endfor %}
+</section>
+{% endif %}
+
+<!-- KPI Grid -->
+<section class="kpi-grid" aria-label="Financial Summary">
+    <article class="kpi-card kpi-primary">
+        <div class="kpi-head">
+            <span>Total Balance</span>
+            <span class="kpi-icon"><i class="fa-solid fa-wallet"></i></span>
+        </div>
+        <div class="kpi-value">₹{{ "{:,.2f}".format(metrics.total_balance) }}</div>
+        <div class="kpi-foot">Net across all recorded transactions</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-head">
+            <span>Total Income</span>
+            <span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span>
+        </div>
+        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(metrics.total_income) }}</div>
+        <div class="kpi-foot">This month: ₹{{ "{:,.2f}".format(metrics.monthly_income) }}</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-head">
+            <span>Total Expenses</span>
+            <span class="kpi-icon icon-red"><i class="fa-solid fa-arrow-trend-down"></i></span>
+        </div>
+        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(metrics.total_expense) }}</div>
+        <div class="kpi-foot">
+            This month: ₹{{ "{:,.2f}".format(metrics.monthly_expense) }}
+            <span class="pill {% if metrics.mom_change_pct > 0 %}pill-danger{% else %}pill-success{% endif %}">
+                {% if metrics.mom_change_pct > 0 %}+{% endif %}{{ metrics.mom_change_pct }}% vs last mo
+            </span>
+        </div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-head">
+            <span>Monthly Savings</span>
+            <span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span>
+        </div>
+        <div class="kpi-value {% if metrics.monthly_savings >= 0 %}text-green{% else %}text-red{% endif %}">
+            ₹{{ "{:,.2f}".format(metrics.monthly_savings) }}
+        </div>
+        <div class="kpi-foot">
+            Savings Rate: <strong>{{ metrics.savings_rate }}%</strong>
+        </div>
+    </article>
+</section>
+
+<!-- Quick Add Transaction -->
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Quick Add Transaction</h2>
+            <p class="muted">Type a description to auto-suggest a category, or pick one manually.</p>
+        </div>
+        <span class="badge-smart" id="smartSuggestBadge" hidden>
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span id="smartSuggestText"></span>
+        </span>
+    </div>
+
+    <form action="{{ url_for('add_transaction') }}" method="POST" class="form-grid" data-smart-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('home') }}">
+
+        <div class="field span-2">
+            <label for="dash-desc">Description</label>
+            <input id="dash-desc" type="text" name="description" placeholder="e.g., Swiggy lunch, Metro pass, Salary" maxlength="100" required data-smart-desc>
+        </div>
+
+        <div class="field">
+            <label for="dash-amount">Amount (₹)</label>
+            <input id="dash-amount" type="number" step="0.01" min="0.01" name="amount" placeholder="0.00" required>
+        </div>
+
+        <div class="field">
+            <label for="dash-date">Date</label>
+            <input id="dash-date" type="date" name="date" value="{{ today }}" required>
+        </div>
+
+        <div class="field">
+            <label for="dash-type">Type</label>
+            <select id="dash-type" name="type" data-smart-type>
+                <option value="Expense" selected>Expense</option>
+                <option value="Income">Income</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="dash-cat">Category</label>
+            <select id="dash-cat" name="category" data-smart-cat>
+                <option value="Auto">Auto (Smart)</option>
+                {% for cat in categories %}
+                    <option value="{{ cat }}">{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="dash-method">Payment Method</label>
+            <select id="dash-method" name="payment_method">
+                {% for method in payment_methods %}
+                    <option value="{{ method }}">{{ method }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-plus"></i>
+                <span>Add Entry</span>
+            </button>
+        </div>
+    </form>
+</section>
+
+<!-- Charts Row -->
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Monthly Financial Trends</h2>
+                <p class="muted">Income, expenses &amp; net savings (last 6 months)</p>
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="trendChart"></canvas>
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Expense Breakdown</h2>
+                <p class="muted">Distribution across categories</p>
+            </div>
+        </div>
+        {% if metrics.category_values %}
+            <div class="chart-wrap">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <i class="fa-solid fa-chart-pie"></i>
+                <p>No expense data yet. Add your first expense above.</p>
+            </div>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Budgets, Goals & Smart Insights Row -->
+<section class="grid-3">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Budget Utilization</h2>
+                <p class="muted">{{ metrics.budget_status.month }}</p>
+            </div>
+            <a href="{{ url_for('budgets_page') }}" class="text-link">Manage</a>
+        </div>
+
+        {% if metrics.budget_status.rows %}
+            <div class="summary-strip">
+                <span>₹{{ "{:,.0f}".format(metrics.budget_status.total_actual) }} / ₹{{ "{:,.0f}".format(metrics.budget_status.total_planned) }}</span>
+                <strong>{{ metrics.budget_status.overall_pct }}%</strong>
+            </div>
+            <div class="progress-track lg">
+                <div class="progress-fill {% if metrics.budget_status.overall_pct > 100 %}fill-danger{% elif metrics.budget_status.overall_pct >= 80 %}fill-warn{% else %}fill-ok{% endif %}"
+                     style="width: {{ metrics.budget_status.overall_bar_pct }}%"></div>
+            </div>
+
+            <div class="mini-list">
+                {% for row in metrics.budget_status.rows[:4] %}
+                    <div class="mini-item">
+                        <div class="mini-row">
+                            <span>{{ row.category }}</span>
+                            <span class="{% if row.status == 'exceeded' %}text-red{% elif row.status == 'warning' %}text-warn{% endif %}">
+                                ₹{{ "{:,.0f}".format(row.spent) }} / ₹{{ "{:,.0f}".format(row.limit) }}
+                            </span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill {% if row.status == 'exceeded' %}fill-danger{% elif row.status == 'warning' %}fill-warn{% else %}fill-ok{% endif %}"
+                                 style="width: {{ row.bar_pct }}%"></div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <p>No budgets set for this month yet.</p>
+                <a href="{{ url_for('budgets_page') }}" class="btn btn-secondary btn-sm">Set Monthly Budgets</a>
+            </div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Financial Goals</h2>
+                <p class="muted">Overall {{ metrics.goals_summary.overall_pct }}% funded</p>
+            </div>
+            <a href="{{ url_for('goals_page') }}" class="text-link">View All</a>
+        </div>
+
+        {% if metrics.goals_summary.goals %}
+            <div class="mini-list">
+                {% for goal in metrics.goals_summary.goals[:4] %}
+                    <div class="mini-item">
+                        <div class="mini-row">
+                            <strong>{{ goal.title }}</strong>
+                            <span>{{ goal.pct }}%</span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-indigo" style="width: {{ goal.bar_pct }}%"></div>
+                        </div>
+                        <small class="muted">₹{{ "{:,.0f}".format(goal.saved_amount) }} of ₹{{ "{:,.0f}".format(goal.target_amount) }} · Due {{ goal.target_date }}</small>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <p>No savings goals created yet.</p>
+                <a href="{{ url_for('goals_page') }}" class="btn btn-secondary btn-sm">Create a Goal</a>
+            </div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Smart Insights</h2>
+                <p class="muted">
+                    {% if insights.scores.has_data %}
+                        Health Score: <strong>{{ insights.scores.health_score }}/100</strong> ({{ insights.scores.grade }})
+                    {% else %}
+                        Automated spending signals
+                    {% endif %}
+                </p>
+            </div>
+            <a href="{{ url_for('insights_page') }}" class="text-link">Explore</a>
+        </div>
+
+        <div class="insight-stack">
+            {% if insights.predictions.has_predictions %}
+                <div class="insight-item">
+                    <i class="fa-solid fa-chart-line"></i>
+                    <div>
+                        <span class="pill pill-indigo">Forecast</span>
+                        <p>Month-end run rate: <strong>₹{{ "{:,.0f}".format(insights.predictions.projected_eom_expense) }}</strong> (Actual MTD: ₹{{ "{:,.0f}".format(insights.predictions.actual_month_to_date) }})</p>
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if insights.unusual %}
+                {% for alert in insights.unusual[:1] %}
+                    <div class="insight-item insight-warn">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <div>
+                            <strong>{{ alert.title }}</strong>
+                            <p>{{ alert.detail }}</p>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% for suggestion in insights.suggestions[:2] %}
+                <div class="insight-item">
+                    <i class="fa-solid fa-lightbulb"></i>
+                    <p>{{ suggestion }}</p>
+                </div>
+            {% endfor %}
+        </div>
+    </article>
+</section>
+
+<!-- Recent Transactions -->
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Recent Transactions</h2>
+            <p class="muted">Latest entries in your ledger</p>
+        </div>
+        <a href="{{ url_for('transactions_page') }}" class="text-link">See all transactions &rarr;</a>
+    </div>
+
+    {% if metrics.recent_transactions %}
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Method</th>
+                        <th>Type</th>
+                        <th class="num">Amount</th>
+                        <th class="actions-col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for txn in metrics.recent_transactions %}
+                    <tr>
+                        <td data-label="Date">{{ txn.date }}</td>
+                        <td data-label="Description"><strong>{{ txn.description }}</strong></td>
+                        <td data-label="Category"><span class="tag">{{ txn.category }}</span></td>
+                        <td data-label="Method">{{ txn.payment_method or 'Other' }}</td>
+                        <td data-label="Type">
+                            <span class="pill {% if txn.type == 'Income' %}pill-success{% else %}pill-danger{% endif %}">
+                                {{ txn.type }}
+                            </span>
+                        </td>
+                        <td data-label="Amount" class="num {% if txn.type == 'Income' %}text-green{% else %}text-red{% endif %}">
+                            {% if txn.type == 'Income' %}+{% else %}-{% endif %}₹{{ "{:,.2f}".format(txn.amount) }}
+                        </td>
+                        <td data-label="Actions" class="actions-col">
+                            <div class="row-actions">
+                                <a href="{{ url_for('edit_transaction', id=txn.id) }}" class="icon-btn" title="Edit" aria-label="Edit transaction">
+                                    <i class="fa-solid fa-pen"></i>
+                                </a>
+                                <form action="{{ url_for('delete_transaction', id=txn.id) }}" method="POST" onsubmit="return confirm('Delete this transaction?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="next" value="{{ url_for('home') }}">
+                                    <button type="submit" class="icon-btn danger-ghost" title="Delete" aria-label="Delete transaction">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <i class="fa-solid fa-receipt"></i>
+            <p>No transactions recorded yet. Add one above or import a CSV in Smart &amp; Data.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var themeColors = window.FinPulseCharts.getPalette();
+
+    var trendCtx = document.getElementById('trendChart');
+    if (trendCtx) {
+        new Chart(trendCtx, {
+            type: 'bar',
+            data: {
+                labels: {{ metrics.trend_labels | tojson }},
+                datasets: [
+                    {
+                        label: 'Income',
+                        data: {{ metrics.trend_income | tojson }},
+                        backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Expense',
+                        data: {{ metrics.trend_expense | tojson }},
+                        backgroundColor: 'rgba(239, 68, 68, 0.8)',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Net Savings',
+                        data: {{ metrics.trend_savings | tojson }},
+                        type: 'line',
+                        borderColor: '#6366f1',
+                        backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                        tension: 0.35,
+                        fill: false,
+                        pointRadius: 4
+                    }
+                ]
+            },
+            options: window.FinPulseCharts.baseOptions(themeColors)
+        });
+    }
+
+    var catCtx = document.getElementById('categoryChart');
+    if (catCtx) {
+        new Chart(catCtx, {
+            type: 'doughnut',
+            data: {
+                labels: {{ metrics.category_labels | tojson }},
+                datasets: [{
+                    data: {{ metrics.category_values | tojson }},
+                    backgroundColor: {{ category_colors | tojson }},
+                    borderWidth: 2,
+                    borderColor: themeColors.surface
+                }]
+            },
+            options: window.FinPulseCharts.doughnutOptions(themeColors)
+        });
+    }
+});
+</script>
+{% endblock %}

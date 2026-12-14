@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% block title %}Analytics · FinPulse{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Deep Dive</span>
+        <h1>Financial Analytics</h1>
+    </div>
+    <div class="preset-group">
+        <a href="{{ url_for('analytics_page', preset='7d') }}" class="btn btn-sm {% if preset == '7d' %}btn-primary{% else %}btn-secondary{% endif %}">7D</a>
+        <a href="{{ url_for('analytics_page', preset='30d') }}" class="btn btn-sm {% if preset == '30d' %}btn-primary{% else %}btn-secondary{% endif %}">30D</a>
+        <a href="{{ url_for('analytics_page', preset='90d') }}" class="btn btn-sm {% if preset == '90d' %}btn-primary{% else %}btn-secondary{% endif %}">90D</a>
+        <a href="{{ url_for('analytics_page', preset='ytd') }}" class="btn btn-sm {% if preset == 'ytd' %}btn-primary{% else %}btn-secondary{% endif %}">YTD</a>
+        <a href="{{ url_for('analytics_page', preset='all') }}" class="btn btn-sm {% if preset == 'all' or (not preset and not start_date and not end_date) %}btn-primary{% else %}btn-secondary{% endif %}">All</a>
+    </div>
+</div>
+
+<!-- Date Range & Granularity Controls -->
+<section class="panel">
+    <form method="GET" action="{{ url_for('analytics_page') }}" class="form-grid">
+        <div class="field">
+            <label for="an-start">Start Date</label>
+            <input id="an-start" type="date" name="start_date" value="{{ start_date }}">
+        </div>
+        <div class="field">
+            <label for="an-end">End Date</label>
+            <input id="an-end" type="date" name="end_date" value="{{ end_date }}">
+        </div>
+        <div class="field">
+            <label for="an-gran">Time Granularity</label>
+            <select id="an-gran" name="granularity">
+                <option value="daily" {% if granularity == 'daily' %}selected{% endif %}>Daily</option>
+                <option value="weekly" {% if granularity == 'weekly' %}selected{% endif %}>Weekly</option>
+                <option value="monthly" {% if granularity == 'monthly' %}selected{% endif %}>Monthly</option>
+                <option value="yearly" {% if granularity == 'yearly' %}selected{% endif %}>Yearly</option>
+            </select>
+        </div>
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary btn-block">Update Analytics</button>
+        </div>
+    </form>
+</section>
+
+<!-- Analytics KPIs -->
+<section class="kpi-grid">
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Period Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-up"></i></span></div>
+        <div class="kpi-value text-green">₹{{ "{:,.2f}".format(analytics.period_income) }}</div>
+        <div class="kpi-foot">{{ analytics.count }} transaction(s) in range</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Period Expense</span><span class="kpi-icon icon-red"><i class="fa-solid fa-arrow-down"></i></span></div>
+        <div class="kpi-value text-red">₹{{ "{:,.2f}".format(analytics.period_expense) }}</div>
+        <div class="kpi-foot">Avg daily: ₹{{ "{:,.2f}".format(analytics.avg_daily_spending) }}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Net Savings</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span></div>
+        <div class="kpi-value {% if analytics.period_savings >= 0 %}text-green{% else %}text-red{% endif %}">₹{{ "{:,.2f}".format(analytics.period_savings) }}</div>
+        <div class="kpi-foot">Savings rate: {{ analytics.savings_rate }}%</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Top Spend Category</span><span class="kpi-icon"><i class="fa-solid fa-fire"></i></span></div>
+        <div class="kpi-value">
+            {% if analytics.highest_category %}{{ analytics.highest_category.category }}{% else %}—{% endif %}
+        </div>
+        <div class="kpi-foot">
+            {% if analytics.highest_category %}
+                ₹{{ "{:,.2f}".format(analytics.highest_category.amount) }} ({{ analytics.highest_category.share_pct }}%)
+            {% else %}
+                No expenses in period
+            {% endif %}
+        </div>
+    </article>
+</section>
+
+{% if analytics.count > 0 %}
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Income vs Expense ({{ granularity|title }})</h2>
+                <p class="muted">Cashflow and net savings trends</p>
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="anTrendChart"></canvas>
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Category-wise Spending</h2>
+                <p class="muted">Share of total expenses</p>
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="anCategoryChart"></canvas>
+        </div>
+    </article>
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Weekday Spending Pattern</h2>
+                <p class="muted">Total expense by day of week</p>
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="weekdayChart"></canvas>
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Payment Method Mix</h2>
+                <p class="muted">How expenses are paid</p>
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="methodChart"></canvas>
+        </div>
+    </article>
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <h2>Highest Spending Categories</h2>
+        </div>
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th class="num">Amount</th>
+                        <th class="num">Share</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in analytics.category_breakdown %}
+                    <tr>
+                        <td data-label="Category"><strong>{{ row.category }}</strong></td>
+                        <td data-label="Amount" class="num">₹{{ "{:,.2f}".format(row.amount) }}</td>
+                        <td data-label="Share" class="num">{{ row.share_pct }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <h2>Monthly Comparison</h2>
+        </div>
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th>Month</th>
+                        <th class="num">Income</th>
+                        <th class="num">Expense</th>
+                        <th class="num">Savings</th>
+                        <th class="num">MoM Spend</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in analytics.monthly_comparison %}
+                    <tr>
+                        <td data-label="Month"><strong>{{ m.label }}</strong></td>
+                        <td data-label="Income" class="num text-green">₹{{ "{:,.2f}".format(m.income) }}</td>
+                        <td data-label="Expense" class="num text-red">₹{{ "{:,.2f}".format(m.expense) }}</td>
+                        <td data-label="Savings" class="num">₹{{ "{:,.2f}".format(m.savings) }}</td>
+                        <td data-label="MoM Spend" class="num">
+                            {% if m.delta_pct is not none %}
+                                <span class="pill {% if m.delta_pct > 0 %}pill-danger{% else %}pill-success{% endif %}">
+                                    {% if m.delta_pct > 0 %}+{% endif %}{{ m.delta_pct }}%
+                                </span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+</section>
+{% else %}
+<section class="panel">
+    <div class="empty-state">
+        <i class="fa-solid fa-chart-area"></i>
+        <p>No transactions found for the selected date range.</p>
+    </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if analytics.count > 0 %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var palette = window.FinPulseCharts.getPalette();
+
+    new Chart(document.getElementById('anTrendChart'), {
+        type: 'bar',
+        data: {
+            labels: {{ analytics.series_labels | tojson }},
+            datasets: [
+                {
+                    label: 'Income',
+                    data: {{ analytics.series_income | tojson }},
+                    backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Expense',
+                    data: {{ analytics.series_expense | tojson }},
+                    backgroundColor: 'rgba(239, 68, 68, 0.8)',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Savings',
+                    data: {{ analytics.series_savings | tojson }},
+                    type: 'line',
+                    borderColor: '#6366f1',
+                    tension: 0.35
+                }
+            ]
+        },
+        options: window.FinPulseCharts.baseOptions(palette)
+    });
+
+    new Chart(document.getElementById('anCategoryChart'), {
+        type: 'doughnut',
+        data: {
+            labels: {{ analytics.category_labels | tojson }},
+            datasets: [{
+                data: {{ analytics.category_values | tojson }},
+                backgroundColor: {{ cat_colors | tojson }},
+                borderWidth: 2,
+                borderColor: palette.surface
+            }]
+        },
+        options: window.FinPulseCharts.doughnutOptions(palette)
+    });
+
+    new Chart(document.getElementById('weekdayChart'), {
+        type: 'bar',
+        data: {
+            labels: {{ analytics.weekday_labels | tojson }},
+            datasets: [{
+                label: 'Spending',
+                data: {{ analytics.weekday_values | tojson }},
+                backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                borderRadius: 6
+            }]
+        },
+        options: window.FinPulseCharts.baseOptions(palette)
+    });
+
+    new Chart(document.getElementById('methodChart'), {
+        type: 'polarArea',
+        data: {
+            labels: {{ analytics.method_labels | tojson }},
+            datasets: [{
+                data: {{ analytics.method_values | tojson }},
+                backgroundColor: [
+                    'rgba(99, 102, 241, 0.75)',
+                    'rgba(16, 185, 129, 0.75)',
+                    'rgba(245, 158, 11, 0.75)',
+                    'rgba(59, 130, 246, 0.75)',
+                    'rgba(236, 72, 153, 0.75)',
+                    'rgba(100, 116, 139, 0.75)'
+                ]
+            }]
+        },
+        options: window.FinPulseCharts.doughnutOptions(palette)
+    });
+});
+</script>
+{% endif %}
+{% endblock %}
