@@ -77,7 +77,7 @@
 </section>
 
 <!-- Conversational Financial Assistant -->
-<section class="panel">
+<section class="panel panel-highlight">
     <div class="panel-header">
         <div>
             <h2>AI Financial Assistant</h2>
@@ -87,7 +87,7 @@
 
     <form action="{{ url_for('intelligence_ask') }}" method="POST" class="form-grid" id="aiAskForm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="field" style="grid-column: span 3;">
+        <div class="field span-3">
             <label for="ai-question">Ask about your spending, savings rate, budgets, net worth, or investments</label>
             <input id="ai-question" type="text" name="question" placeholder="e.g., Where did my money go this month?" maxlength="400" required value="{{ last_qa.question if last_qa else '' }}">
         </div>
@@ -100,7 +100,7 @@
         </div>
     </form>
 
-    <div class="row-actions" style="margin-top: 10px; flex-wrap: wrap; gap: 6px;">
+    <div class="row-actions mt-sm">
         {% for prompt in [
             "Where did my money go this month?",
             "Why did my savings rate change?",
@@ -113,7 +113,7 @@
         {% endfor %}
     </div>
 
-    <div id="aiResponseBox" style="margin-top: 14px;" {% if not last_qa %}hidden{% endif %}>
+    <div id="aiResponseBox" class="mt-md" {% if not last_qa %}hidden{% endif %}>
         <div class="ai-box" id="aiAnswerText">{% if last_qa %}{{ last_qa.answer }}{% endif %}</div>
         <small class="muted" id="aiAnswerMeta">
             {% if last_qa %}
@@ -226,6 +226,10 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .catch(function() {
                 txt.textContent = 'Network error while querying Financial Assistant.';
+            })
+            .finally(function() {
+                var btn = form.querySelector('button[type="submit"]');
+                if (btn) btn.classList.remove('is-loading');
             });
         });
     }

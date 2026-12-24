@@ -217,20 +217,23 @@ document.addEventListener('DOMContentLoaded', function() {
                 {
                     label: 'Income',
                     data: {{ analytics.series_income | tojson }},
-                    backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                    backgroundColor: palette.greenSoft,
                     borderRadius: 6
                 },
                 {
                     label: 'Expense',
                     data: {{ analytics.series_expense | tojson }},
-                    backgroundColor: 'rgba(239, 68, 68, 0.8)',
+                    backgroundColor: palette.redSoft,
                     borderRadius: 6
                 },
                 {
                     label: 'Savings',
                     data: {{ analytics.series_savings | tojson }},
                     type: 'line',
-                    borderColor: '#6366f1',
+                    borderColor: palette.accent,
+                    backgroundColor: palette.accentSoft,
+                    borderWidth: 2.5,
+                    pointBackgroundColor: palette.accent,
                     tension: 0.35
                 }
             ]
@@ -259,7 +262,7 @@ document.addEventListener('DOMContentLoaded', function() {
             datasets: [{
                 label: 'Spending',
                 data: {{ analytics.weekday_values | tojson }},
-                backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                backgroundColor: palette.accent,
                 borderRadius: 6
             }]
         },
@@ -272,14 +275,9 @@ document.addEventListener('DOMContentLoaded', function() {
             labels: {{ analytics.method_labels | tojson }},
             datasets: [{
                 data: {{ analytics.method_values | tojson }},
-                backgroundColor: [
-                    'rgba(99, 102, 241, 0.75)',
-                    'rgba(16, 185, 129, 0.75)',
-                    'rgba(245, 158, 11, 0.75)',
-                    'rgba(59, 130, 246, 0.75)',
-                    'rgba(236, 72, 153, 0.75)',
-                    'rgba(100, 116, 139, 0.75)'
-                ]
+                backgroundColor: window.FinPulseCharts.seriesColors(),
+                borderColor: palette.surface,
+                borderWidth: 2
             }]
         },
         options: window.FinPulseCharts.doughnutOptions(palette)

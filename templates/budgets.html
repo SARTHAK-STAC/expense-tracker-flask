@@ -201,13 +201,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 {
                     label: 'Planned Limit',
                     data: {{ budget_status.rows | map(attribute='limit') | list | tojson }},
-                    backgroundColor: 'rgba(99, 102, 241, 0.45)',
+                    backgroundColor: palette.accentSoft,
+                    borderColor: palette.accent,
+                    borderWidth: 1.5,
                     borderRadius: 6
                 },
                 {
                     label: 'Actual Spent',
                     data: {{ budget_status.rows | map(attribute='spent') | list | tojson }},
-                    backgroundColor: 'rgba(239, 68, 68, 0.82)',
+                    backgroundColor: palette.redSoft,
                     borderRadius: 6
                 }
             ]
