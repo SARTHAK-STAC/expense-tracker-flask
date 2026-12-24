@@ -120,7 +120,7 @@
                 </div>
                 <div class="field">
                     <label for="cat-color">Color</label>
-                    <input id="cat-color" type="color" name="color" value="#6366f1">
+                    <input id="cat-color" type="color" name="color" value="#f59e0b">
                 </div>
             </div>
             <button type="submit" class="btn btn-secondary btn-block">Add Category</button>
@@ -261,7 +261,7 @@
                         <td data-label="Description"><strong>{{ txn.description }}</strong></td>
                         <td data-label="Category">
                             <span class="tag">
-                                <span class="dot" style="background: {{ color_map.get(txn.category, '#6366f1') }}"></span>
+                                <span class="dot" style="background: {{ color_map.get(txn.category, '#f59e0b') }}"></span>
                                 {{ txn.category }}
                             </span>
                         </td>

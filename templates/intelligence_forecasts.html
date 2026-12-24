@@ -36,7 +36,7 @@
     </article>
     <article class="kpi-card">
         <div class="kpi-head"><span>Confidence Flag</span><span class="kpi-icon"><i class="fa-solid fa-shield-halved"></i></span></div>
-        <div class="kpi-value" style="font-size:1.1rem">{{ 'Low Sample' if forecasts.insufficient_data else 'Multi-Month' }}</div>
+        <div class="kpi-value kpi-value-sm">{{ 'Low Sample' if forecasts.insufficient_data else 'Multi-Month' }}</div>
         <div class="kpi-foot">{{ forecasts.historical_window }}</div>
     </article>
 </section>

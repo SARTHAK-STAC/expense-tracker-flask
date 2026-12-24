@@ -277,8 +277,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 {
                     label: 'Net Worth',
                     data: {{ overview.trend_net_worth | tojson }},
-                    borderColor: '#6366f1',
-                    backgroundColor: 'rgba(99, 102, 241, 0.14)',
+                    borderColor: palette.accent,
+                    backgroundColor: palette.accentSoft,
+                    borderWidth: 2.5,
+                    pointBackgroundColor: palette.accent,
                     fill: true,
                     tension: 0.3,
                     pointRadius: 4
@@ -286,13 +288,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 {
                     label: 'Assets',
                     data: {{ overview.trend_assets | tojson }},
-                    borderColor: '#10b981',
+                    borderColor: palette.green,
+                    borderWidth: 2,
                     tension: 0.3
                 },
                 {
                     label: 'Liabilities',
                     data: {{ overview.trend_liabilities | tojson }},
-                    borderColor: '#ef4444',
+                    borderColor: palette.red,
+                    borderWidth: 2,
                     tension: 0.3
                 }
             ]

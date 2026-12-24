@@ -167,14 +167,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 {
                     label: 'Monthly Net Savings',
                     data: {{ report.savings_history | map(attribute='savings') | list | tojson }},
-                    backgroundColor: 'rgba(16, 185, 129, 0.78)',
+                    backgroundColor: palette.greenSoft,
                     borderRadius: 6
                 },
                 {
                     label: 'Cumulative Savings',
                     data: {{ report.savings_history | map(attribute='cumulative_savings') | list | tojson }},
                     type: 'line',
-                    borderColor: '#6366f1',
+                    borderColor: palette.accent,
+                    backgroundColor: palette.accentSoft,
+                    borderWidth: 2.5,
+                    pointBackgroundColor: palette.accent,
                     tension: 0.3
                 }
             ]

@@ -1,9 +1,9 @@
 (function () {
     "use strict";
 
-    // Theme Switching
+    // Theme Switching (Dark charcoal default, refined light mode toggle)
     function currentTheme() {
-        return document.documentElement.getAttribute("data-theme") || "light";
+        return document.documentElement.getAttribute("data-theme") || "dark";
     }
 
     function applyTheme(theme) {
@@ -34,6 +34,25 @@
         if (toggleBtn) toggleBtn.addEventListener("click", toggleTheme);
         if (mobileToggleBtn) mobileToggleBtn.addEventListener("click", toggleTheme);
 
+        // Collapsible Desktop Sidebar
+        var appShell = document.getElementById("appShell");
+        var collapseBtn = document.getElementById("collapseSidebarBtn");
+        if (appShell && collapseBtn) {
+            try {
+                if (localStorage.getItem("fp-sidebar-collapsed") === "1") {
+                    appShell.classList.add("sidebar-collapsed");
+                }
+            } catch (e) {}
+
+            collapseBtn.addEventListener("click", function () {
+                var collapsed = appShell.classList.toggle("sidebar-collapsed");
+                collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+                try {
+                    localStorage.setItem("fp-sidebar-collapsed", collapsed ? "1" : "0");
+                } catch (e) {}
+            });
+        }
+
         // Mobile Sidebar Drawer
         var sidebar = document.getElementById("sidebar");
         var backdrop = document.getElementById("sidebarBackdrop");
@@ -49,6 +68,9 @@
         if (openBtn) openBtn.addEventListener("click", function () { setSidebar(true); });
         if (closeBtn) closeBtn.addEventListener("click", function () { setSidebar(false); });
         if (backdrop) backdrop.addEventListener("click", function () { setSidebar(false); });
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") setSidebar(false);
+        });
 
         // Live Smart Category Auto-Suggestion
         document.querySelectorAll("[data-smart-form]").forEach(function (form) {
@@ -101,14 +123,54 @@
         });
     });
 
-    // Shared Chart.js Options Helper
+    function formatMoneyVal(val) {
+        var sym = window.APP_CURRENCY_SYMBOL || "₹";
+        var loc = window.APP_CURRENCY_CODE === "INR" ? "en-IN" : "en-US";
+        return sym + Number(val || 0).toLocaleString(loc, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+    }
+
+    // Shared Fintech Chart.js Options Helper
     window.FinPulseCharts = {
         getPalette: function () {
             var styles = getComputedStyle(document.documentElement);
             return {
-                text: styles.getPropertyValue("--text-muted").trim() || "#64748b",
-                grid: styles.getPropertyValue("--grid-line").trim() || "rgba(148,163,184,0.2)",
-                surface: styles.getPropertyValue("--surface").trim() || "#ffffff"
+                text: styles.getPropertyValue("--text-muted").trim() || "#9ca3af",
+                textMain: styles.getPropertyValue("--text").trim() || "#f3f4f6",
+                grid: styles.getPropertyValue("--grid-line").trim() || "rgba(255,255,255,0.06)",
+                surface: styles.getPropertyValue("--surface").trim() || "#13161c",
+                surfaceElevated: styles.getPropertyValue("--surface-elevated").trim() || "#181c24",
+                border: styles.getPropertyValue("--border-strong").trim() || "rgba(255,255,255,0.16)",
+                accent: styles.getPropertyValue("--accent").trim() || "#f59e0b",
+                accentSoft: styles.getPropertyValue("--accent-soft").trim() || "rgba(245,158,11,0.14)",
+                green: styles.getPropertyValue("--green").trim() || "#34d399",
+                greenSoft: "rgba(52, 211, 153, 0.82)",
+                red: styles.getPropertyValue("--red").trim() || "#f87171",
+                redSoft: "rgba(248, 113, 113, 0.82)"
+            };
+        },
+        seriesColors: function () {
+            return ["#f59e0b", "#34d399", "#fbbf24", "#60a5fa", "#a78bfa", "#f87171", "#9ca3af"];
+        },
+        tooltipConfig: function (palette, isCategory) {
+            return {
+                backgroundColor: palette.surfaceElevated,
+                titleColor: palette.textMain,
+                bodyColor: palette.textMain,
+                borderColor: palette.border,
+                borderWidth: 1,
+                padding: 11,
+                cornerRadius: 10,
+                displayColors: true,
+                boxPadding: 5,
+                callbacks: {
+                    label: function (ctx) {
+                        var name = isCategory ? ctx.label : ctx.dataset.label;
+                        return " " + name + ": " + formatMoneyVal(ctx.raw);
+                    }
+                }
             };
         },
         baseOptions: function (palette) {
@@ -121,34 +183,38 @@
                         labels: {
                             color: palette.text,
                             usePointStyle: true,
-                            boxWidth: 8
+                            pointStyle: "circle",
+                            boxWidth: 8,
+                            padding: 16,
+                            font: { family: "Inter, sans-serif", size: 12, weight: "500" }
                         }
                     },
-                    tooltip: {
-                        callbacks: {
-                            label: function (ctx) {
-                                var val = Number(ctx.raw || 0);
-                                var sym = window.APP_CURRENCY_SYMBOL || "₹";
-                                var loc = window.APP_CURRENCY_CODE === "INR" ? "en-IN" : "en-US";
-                                return ctx.dataset.label + ": " + sym + val.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                            }
-                        }
-                    }
+                    tooltip: window.FinPulseCharts.tooltipConfig(palette, false)
                 },
                 scales: {
                     x: {
-                        ticks: { color: palette.text },
-                        grid: { display: false }
+                        ticks: {
+                            color: palette.text,
+                            font: { family: "Inter, sans-serif", size: 11.5 }
+                        },
+                        grid: { display: false },
+                        border: { display: false }
                     },
                     y: {
                         ticks: {
                             color: palette.text,
+                            font: { family: "Inter, sans-serif", size: 11.5 },
                             callback: function (v) {
                                 var loc = window.APP_CURRENCY_CODE === "INR" ? "en-IN" : "en-US";
                                 return (window.APP_CURRENCY_SYMBOL || "₹") + Number(v).toLocaleString(loc);
                             }
                         },
-                        grid: { color: palette.grid }
+                        grid: {
+                            color: palette.grid,
+                            borderDash: [4, 4],
+                            drawTicks: false
+                        },
+                        border: { display: false }
                     }
                 }
             };
@@ -157,25 +223,20 @@
             return {
                 responsive: true,
                 maintainAspectRatio: false,
+                cutout: "68%",
                 plugins: {
                     legend: {
                         position: "bottom",
                         labels: {
                             color: palette.text,
                             usePointStyle: true,
-                            padding: 14
+                            pointStyle: "circle",
+                            boxWidth: 8,
+                            padding: 14,
+                            font: { family: "Inter, sans-serif", size: 12, weight: "500" }
                         }
                     },
-                    tooltip: {
-                        callbacks: {
-                            label: function (ctx) {
-                                var val = Number(ctx.raw || 0);
-                                var sym = window.APP_CURRENCY_SYMBOL || "₹";
-                                var loc = window.APP_CURRENCY_CODE === "INR" ? "en-IN" : "en-US";
-                                return ctx.label + ": " + sym + val.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                            }
-                        }
-                    }
+                    tooltip: window.FinPulseCharts.tooltipConfig(palette, true)
                 }
             };
         }

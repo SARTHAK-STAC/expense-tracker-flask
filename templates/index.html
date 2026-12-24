@@ -23,6 +23,34 @@
     </div>
 </div>
 
+<!-- Quick Actions Strip -->
+<nav class="quick-actions" aria-label="Quick Actions">
+    <a href="#dash-desc" class="quick-action-chip">
+        <i class="fa-solid fa-bolt"></i>
+        <span>Quick Entry</span>
+    </a>
+    <a href="{{ url_for('budgets_page') }}" class="quick-action-chip">
+        <i class="fa-solid fa-sliders"></i>
+        <span>Budgets</span>
+    </a>
+    <a href="{{ url_for('goals_page') }}" class="quick-action-chip">
+        <i class="fa-solid fa-bullseye"></i>
+        <span>Goals</span>
+    </a>
+    <a href="{{ url_for('wealth_page') }}" class="quick-action-chip">
+        <i class="fa-solid fa-chart-line"></i>
+        <span>Portfolios</span>
+    </a>
+    <a href="{{ url_for('intelligence_overview_page') }}" class="quick-action-chip">
+        <i class="fa-solid fa-brain"></i>
+        <span>AI Insights</span>
+    </a>
+    <a href="{{ url_for('analytics_page') }}" class="quick-action-chip">
+        <i class="fa-solid fa-chart-column"></i>
+        <span>Analytics</span>
+    </a>
+</nav>
+
 {% if not current_user.onboarding_completed %}
 <section class="flash flash-info">
     <i class="fa-solid fa-sparkles"></i>
@@ -80,10 +108,13 @@
     <article class="kpi-card">
         <div class="kpi-head">
             <span>Monthly Savings</span>
-            <span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span>
+            <span class="kpi-icon icon-gold"><i class="fa-solid fa-piggy-bank"></i></span>
         </div>
         <div class="kpi-value {% if metrics.monthly_savings >= 0 %}text-green{% else %}text-red{% endif %}">
             {{ currency_symbol }}{{ "{:,.2f}".format(metrics.monthly_savings) }}
+        </div>
+        <div class="progress-track">
+            <div class="progress-fill {% if metrics.savings_rate >= 20 %}fill-ok{% elif metrics.savings_rate > 0 %}fill-gold{% else %}fill-danger{% endif %}" style="width: {{ [0, [metrics.savings_rate, 100]|min]|max }}%"></div>
         </div>
         <div class="kpi-foot">
             Savings Rate: <strong>{{ metrics.savings_rate }}%</strong>
@@ -92,7 +123,7 @@
 </section>
 
 <!-- Quick Add Transaction -->
-<section class="panel">
+<section class="panel panel-highlight">
     <div class="panel-header">
         <div>
             <h2>Quick Add Transaction</h2>
@@ -401,24 +432,26 @@ document.addEventListener('DOMContentLoaded', function() {
                     {
                         label: 'Income',
                         data: {{ metrics.trend_income | tojson }},
-                        backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                        backgroundColor: themeColors.greenSoft,
                         borderRadius: 6
                     },
                     {
                         label: 'Expense',
                         data: {{ metrics.trend_expense | tojson }},
-                        backgroundColor: 'rgba(239, 68, 68, 0.8)',
+                        backgroundColor: themeColors.redSoft,
                         borderRadius: 6
                     },
                     {
                         label: 'Net Savings',
                         data: {{ metrics.trend_savings | tojson }},
                         type: 'line',
-                        borderColor: '#6366f1',
-                        backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                        borderColor: themeColors.accent,
+                        backgroundColor: themeColors.accentSoft,
+                        borderWidth: 2.5,
                         tension: 0.35,
                         fill: false,
-                        pointRadius: 4
+                        pointRadius: 4,
+                        pointBackgroundColor: themeColors.accent
                     }
                 ]
             },
