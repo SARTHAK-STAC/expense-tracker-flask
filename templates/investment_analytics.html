@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Investment Analytics · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Pro Wealth Intelligence</span>
+        <h1>Investment Analytics</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('wealth_page') }}" class="btn btn-secondary">Portfolios</a>
+        <a href="{{ url_for('net_worth_page') }}" class="btn btn-secondary">Net Worth</a>
+    </div>
+</div>
+
+<section class="kpi-grid">
+    <article class="kpi-card kpi-primary">
+        <div class="kpi-head"><span>Total Investments (Tracked + Manual)</span><span class="kpi-icon"><i class="fa-solid fa-chart-pie"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(total_investments) }}</div>
+        <div class="kpi-foot">{{ investment_share_pct }}% of total assets</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Portfolio XIRR &amp; TWR</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-percent"></i></span></div>
+        <div class="kpi-value">{% if wealth_dash.xirr_pct is not none %}{{ wealth_dash.xirr_pct }}%{% else %}N/A{% endif %}</div>
+        <div class="kpi-foot">TWR: {% if wealth_dash.twr_pct is not none %}{{ wealth_dash.twr_pct }}%{% else %}N/A{% endif %} · Abs: {{ wealth_dash.absolute_return_pct }}%{% if wealth_dash.annualized_return_pct is not none %} · CAGR: {{ wealth_dash.annualized_return_pct }}%{% endif %}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Gains &amp; Investment Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(wealth_dash.overall_gain) }}</div>
+        <div class="kpi-foot">Realized: {{ fmt_money(wealth_dash.total_realized_gain) }} · Income: {{ fmt_money(wealth_dash.total_investment_income) }}{% if wealth_dash.total_tds > 0 %} (TDS: {{ fmt_money(wealth_dash.total_tds) }}){% endif %}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Total Net Worth</span><span class="kpi-icon"><i class="fa-solid fa-landmark"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(overview.net_worth) }}</div>
+        <div class="kpi-foot">Debt ratio: {{ overview.debt_ratio }}%</div>
+    </article>
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header"><h2>Asset Type Allocation</h2></div>
+        {% if wealth_dash.allocation_rows %}
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead><tr><th>Asset Type</th><th class="num">Value</th><th class="num">Share</th></tr></thead>
+                <tbody>
+                    {% for r in wealth_dash.allocation_rows %}
+                    <tr>
+                        <td data-label="Asset Type"><strong>{{ r.asset_type }}</strong></td>
+                        <td data-label="Value" class="num">{{ fmt_money(r.value) }}</td>
+                        <td data-label="Share" class="num">{{ r.pct }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state compact"><p>No priced tracked holdings yet.</p></div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header"><h2>Factual Risk &amp; AI Context</h2></div>
+        <ul class="bullet-list">
+            {% for obs in wealth_dash.observations %}
+                <li>{{ obs }}</li>
+            {% endfor %}
+        </ul>
+        <p class="muted">{{ wealth_dash.methodology }}</p>
+        <div class="row-actions" style="margin-top:12px">
+            <a href="{{ url_for('wealth_ai_context') }}" class="btn btn-secondary btn-sm" target="_blank">AI Context JSON</a>
+            <a href="{{ url_for('api_pro_wealth_metrics') }}" class="btn btn-secondary btn-sm" target="_blank">Pro Metrics API</a>
+        </div>
+    </article>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <h2>Manual Investment Accounts ({{ investment_accounts|length }})</h2>
+    </div>
+    {% if investment_accounts %}
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr><th>Account</th><th>Updated</th><th class="num">Valuation</th></tr>
+            </thead>
+            <tbody>
+                {% for acc in investment_accounts %}
+                <tr>
+                    <td data-label="Account"><strong>{{ acc.name }}</strong></td>
+                    <td data-label="Updated">{{ acc.updated_at }}</td>
+                    <td data-label="Valuation" class="num">{{ fmt_money(acc.balance) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state compact"><p>No manual Investment accounts recorded under Net Worth.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

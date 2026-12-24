@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Settings &amp; Privacy · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Account &amp; Privacy</span>
+        <h1>Settings &amp; Data Control</h1>
+    </div>
+</div>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Financial &amp; Privacy Preferences</h2>
+                <p class="muted">Configure currency, income benchmark, and retention policy</p>
+            </div>
+        </div>
+        <form action="{{ url_for('settings_page') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="row-2">
+                <div class="field">
+                    <label for="s-currency">Preferred Currency</label>
+                    <select id="s-currency" name="currency">
+                        {% for code, info in supported_currencies.items() %}
+                            <option value="{{ code }}" {% if current_user.currency == code %}selected{% endif %}>{{ code }} ({{ info.symbol|trim }}) — {{ info.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="s-tz">Timezone</label>
+                    <select id="s-tz" name="timezone">
+                        {% for tz in supported_timezones %}
+                            <option value="{{ tz }}" {% if current_user.timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="row-2">
+                <div class="field">
+                    <label for="s-income">Monthly Income Target ({{ currency_symbol }})</label>
+                    <input id="s-income" type="number" step="0.01" min="0" name="monthly_income_target" value="{{ current_user.monthly_income_target or 0 }}">
+                </div>
+                <div class="field">
+                    <label for="s-ret">Data Retention Policy (days, 0 = retain until deleted)</label>
+                    <input id="s-ret" type="number" min="0" name="data_retention_days" value="{{ current_user.data_retention_days or 0 }}">
+                </div>
+            </div>
+
+            <label class="checkbox-row">
+                <input type="checkbox" name="privacy_analytics_opt_in" value="1" {% if current_user.privacy_analytics_opt_in %}checked{% endif %}>
+                <span>Enable personalized spending intelligence and trend scoring</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary">Save Settings</button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Your Data &amp; Portability</h2>
+                <p class="muted">Full ownership over your personal and financial records</p>
+            </div>
+        </div>
+        <div class="stack-form">
+            <a href="{{ url_for('export_personal_data') }}" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-file-arrow-down"></i>
+                <span>Download Complete Personal Data Archive (JSON)</span>
+            </a>
+            <a href="{{ url_for('export_account_profile') }}" class="btn btn-secondary btn-block">
+                <i class="fa-solid fa-id-card"></i>
+                <span>Export Account Information (JSON)</span>
+            </a>
+            <a href="{{ url_for('export_csv') }}" class="btn btn-secondary btn-block">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>Export Transactions Ledger (CSV)</span>
+            </a>
+            <div class="divider"></div>
+            <p class="muted">
+                Data retention policy: Your records remain strictly isolated to your account and are never shared across users.
+                To permanently erase your account, visit <a href="{{ url_for('security_page') }}" class="text-link">Security</a>.
+            </p>
+        </div>
+    </article>
+</section>
+{% endblock %}

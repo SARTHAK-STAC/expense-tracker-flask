@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Subscription &amp; Plans · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Freemium Membership</span>
+        <h1>Plans &amp; Entitlements</h1>
+    </div>
+    <span class="pill {% if entitlements.is_pro %}pill-indigo{% else %}pill-success{% endif %}">
+        Current Plan: {{ entitlements.plan_name }} ({{ entitlements.status|title }})
+    </span>
+</div>
+
+<div class="flash flash-info">
+    <i class="fa-solid fa-circle-info"></i>
+    <span>Live payment collection is not active in this phase. Payment provider adapters (Razorpay &amp; Stripe) are pre-wired for future billing activation.</span>
+</div>
+
+<section class="grid-2">
+    {% for p in plans %}
+    <article class="panel {% if entitlements.plan_code == p.code %}plan-active{% endif %}">
+        <div class="panel-header">
+            <div>
+                <h2>{{ p.name }}</h2>
+                <p class="muted">{{ p.description }}</p>
+            </div>
+            <strong>
+                {% if p.price_inr_monthly == 0 %}
+                    Free Forever
+                {% else %}
+                    ₹{{ "{:,.0f}".format(p.price_inr_monthly) }}/mo · ${{ "{:.2f}".format(p.price_usd_monthly) }}/mo
+                {% endif %}
+            </strong>
+        </div>
+
+        <ul class="bullet-list">
+            {% if p.code == 'free' %}
+                <li>Expense &amp; income tracking</li>
+                <li>Basic monthly budgets &amp; alerts</li>
+                <li>Savings goals &amp; financial calendar</li>
+                <li>Basic analytics &amp; manual net worth</li>
+                <li>Basic financial insights &amp; CSV/JSON portability</li>
+            {% else %}
+                <li>Everything in Free</li>
+                <li>AI financial advisor summaries (OpenAI)</li>
+                <li>Pro category &amp; trend forecast API</li>
+                <li>Detailed multi-period intelligence reports</li>
+                <li>Dedicated investment allocation analytics</li>
+            {% endif %}
+        </ul>
+
+        {% if entitlements.plan_code == p.code %}
+            <span class="pill pill-success">Active on your account</span>
+            {% if p.code == 'pro' and entitlements.ends_at %}
+                <small class="muted">Valid until: {{ entitlements.ends_at }}</small>
+                <form action="{{ url_for('downgrade_subscription') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-secondary btn-sm">Downgrade to Free</button>
+                </form>
+            {% endif %}
+        {% elif p.code == 'pro' %}
+            <button type="button" class="btn btn-secondary" disabled>Billing Activation Pending (Razorpay / Stripe)</button>
+        {% endif %}
+    </article>
+    {% endfor %}
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <h2>Payment Provider Readiness</h2>
+        </div>
+        <div class="mini-list">
+            {% for prov in providers %}
+            <div class="mini-row">
+                <strong>{{ prov.name }}</strong>
+                <span class="tag">{{ 'Configured' if prov.configured else 'Adapter Ready (Keys Not Set)' }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <h2>Subscription History</h2>
+        </div>
+        {% if events %}
+        <div class="mini-list">
+            {% for ev in events %}
+            <div class="mini-row">
+                <span><strong>{{ ev.event_type|title }}</strong> ({{ ev.from_plan or 'none' }} &rarr; {{ ev.to_plan }})</span>
+                <small class="muted">{{ ev.created_at }}</small>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">No subscription changes recorded yet.</p>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

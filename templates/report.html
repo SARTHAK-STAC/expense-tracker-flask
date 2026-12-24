@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monthly Financial Report · {{ month_label }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="report-body">
+<div class="report-shell">
+    <div class="report-toolbar no-print">
+        <a href="{{ url_for('home') }}" class="btn btn-secondary">&larr; Back to Dashboard</a>
+        <div class="row-actions">
+            <form method="GET" action="{{ url_for('monthly_report') }}" class="inline-form">
+                <input type="month" name="month" value="{{ month }}">
+                <button type="submit" class="btn btn-secondary">Switch</button>
+            </form>
+            <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
+        </div>
+    </div>
+
+    <header class="report-header">
+        <div>
+            <span class="eyebrow">{{ app_name }} Monthly Statement</span>
+            <h1>{{ month_label }}</h1>
+            <p class="muted">Account: {{ username }} · Generated {{ generated_at }}</p>
+        </div>
+        <div class="report-totals">
+            <div><small>Income</small><strong class="text-green">{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_income) }}</strong></div>
+            <div><small>Expense</small><strong class="text-red">{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_expense) }}</strong></div>
+            <div><small>Net Savings</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(analytics.period_savings) }} ({{ analytics.savings_rate }}%)</strong></div>
+        </div>
+    </header>
+
+    {% if budget_status.rows %}
+    <section class="report-section">
+        <h2>Budget Performance</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th class="num">Planned</th>
+                    <th class="num">Actual</th>
+                    <th class="num">Remaining</th>
+                    <th class="num">Utilization</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in budget_status.rows %}
+                <tr>
+                    <td>{{ row.category }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.limit) }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.spent) }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.remaining) }}</td>
+                    <td class="num">{{ row.pct }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+
+    <section class="report-section">
+        <h2>Transactions ({{ transactions|length }})</h2>
+        {% if transactions %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Description</th>
+                    <th>Category</th>
+                    <th>Method</th>
+                    <th>Type</th>
+                    <th class="num">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for txn in transactions %}
+                <tr>
+                    <td>{{ txn.date }}</td>
+                    <td>{{ txn.description }}</td>
+                    <td>{{ txn.category }}</td>
+                    <td>{{ txn.payment_method or 'Other' }}</td>
+                    <td>{{ txn.type }}</td>
+                    <td class="num">{{ currency_symbol }}{{ "{:,.2f}".format(txn.amount) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="muted">No transactions recorded in {{ month_label }}.</p>
+        {% endif %}
+    </section>
+</div>
+</body>
+</html>

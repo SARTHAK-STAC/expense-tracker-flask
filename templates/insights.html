@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Smart Insights &amp; Data · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Intelligence &amp; Portability</span>
+        <h1>Smart Insights &amp; Data</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('reports_page') }}" class="btn btn-secondary">
+            <i class="fa-solid fa-file-contract"></i>
+            <span>Advanced Reports</span>
+        </a>
+        <a href="{{ url_for('monthly_report', month=today_month) }}" class="btn btn-secondary">
+            <i class="fa-solid fa-print"></i>
+            <span>Monthly Statement</span>
+        </a>
+    </div>
+</div>
+
+<!-- Financial Health Scores -->
+<section class="score-grid" aria-label="Financial Health Scores">
+    <article class="kpi-card kpi-primary">
+        <div class="kpi-head"><span>Monthly Financial Health Score</span><span class="kpi-icon"><i class="fa-solid fa-heart-pulse"></i></span></div>
+        <div class="kpi-value">{{ insights.scores.health_score }} / 100</div>
+        <div class="kpi-foot">Rating: <strong>{{ insights.scores.grade }}</strong> (derived from actual ledger, budgets &amp; goals)</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Spending Discipline Score</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-shield-halved"></i></span></div>
+        <div class="kpi-value">{{ insights.scores.discipline_score }} / 100</div>
+        <div class="progress-track"><div class="progress-fill fill-indigo" style="width: {{ insights.scores.discipline_score }}%"></div></div>
+        <div class="kpi-foot">Budget adherence &amp; anomaly stability</div>
+    </article>
+
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Savings Performance Score</span><span class="kpi-icon icon-green"><i class="fa-solid fa-piggy-bank"></i></span></div>
+        <div class="kpi-value text-green">{{ insights.scores.savings_score }} / 100</div>
+        <div class="progress-track"><div class="progress-fill fill-ok" style="width: {{ insights.scores.savings_score }}%"></div></div>
+        <div class="kpi-foot">Target: {{ currency_symbol }}{{ "{:,.2f}".format(insights.personalized_saving_target) }} / mo (20% benchmark)</div>
+    </article>
+</section>
+
+<!-- Historical Facts vs Forecasts -->
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Actual Summary ({{ insights.month }})</h2>
+                <p class="muted"><span class="pill pill-success">Historical Actuals</span> Computed from recorded transactions</p>
+            </div>
+        </div>
+
+        <div class="stats-inline">
+            <div><small class="muted">Income</small><strong class="text-green">{{ currency_symbol }}{{ "{:,.2f}".format(insights.monthly_income) }}</strong></div>
+            <div><small class="muted">Expense</small><strong class="text-red">{{ currency_symbol }}{{ "{:,.2f}".format(insights.monthly_expense) }}</strong></div>
+            <div><small class="muted">Savings</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(insights.monthly_savings) }} ({{ insights.savings_rate }}%)</strong></div>
+        </div>
+
+        <div class="divider"></div>
+        <h3>Score Breakdown &amp; Habit Analysis</h3>
+        <ul class="bullet-list">
+            {% for f in insights.scores.factors %}
+                <li>{{ f }}</li>
+            {% endfor %}
+            {% for p in insights.patterns %}
+                <li>{{ p }}</li>
+            {% endfor %}
+        </ul>
+
+        <div class="divider"></div>
+        <h3>Personalized Saving Suggestions</h3>
+        <div class="insight-stack">
+            {% for s in insights.suggestions %}
+                <div class="insight-item">
+                    <i class="fa-solid fa-lightbulb"></i>
+                    <p>{{ s }}</p>
+                </div>
+            {% endfor %}
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Expense Trend &amp; Category Forecasts</h2>
+                <p class="muted"><span class="pill pill-indigo">Prediction / Estimate</span> Weighted statistical projection</p>
+            </div>
+        </div>
+
+        {% if insights.predictions.has_predictions %}
+            <div class="stats-inline">
+                <div><small class="muted">Actual MTD</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(insights.predictions.actual_month_to_date) }}</strong></div>
+                <div><small class="muted">Projected EOM</small><strong class="text-warn">{{ currency_symbol }}{{ "{:,.2f}".format(insights.predictions.projected_eom_expense) }}</strong></div>
+                <div><small class="muted">Next Month Forecast</small><strong>{{ currency_symbol }}{{ "{:,.2f}".format(insights.predictions.predicted_next_month_expense) }}</strong></div>
+            </div>
+            <p class="muted">{{ insights.predictions.note }} Overall trend: <strong>{{ insights.predictions.trend_direction|title }}</strong>.</p>
+
+            {% if insights.predictions.category_forecasts %}
+            <div class="table-wrap">
+                <table class="responsive-table">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th class="num">Actual (This Mo)</th>
+                            <th class="num">Hist. Avg</th>
+                            <th class="num">Next Mo Forecast</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for cf in insights.predictions.category_forecasts %}
+                        <tr>
+                            <td data-label="Category"><strong>{{ cf.category }}</strong></td>
+                            <td data-label="Actual (This Mo)" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(cf.actual_this_month) }}</td>
+                            <td data-label="Hist. Avg" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(cf.historical_avg) }}</td>
+                            <td data-label="Next Mo Forecast" class="num"><strong>{{ currency_symbol }}{{ "{:,.2f}".format(cf.predicted_next_month) }}</strong></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        {% else %}
+            <div class="empty-state compact">
+                <i class="fa-solid fa-chart-line"></i>
+                <p>{{ insights.predictions.note }}</p>
+            </div>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Anomaly Detection, Detected Recurring & Optional OpenAI Advisor -->
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Unusual Spending Alerts</h2>
+                <p class="muted">Statistical spike &amp; category surge detection</p>
+            </div>
+        </div>
+
+        {% if insights.unusual %}
+            <div class="insight-stack">
+                {% for alert in insights.unusual %}
+                    <div class="insight-item insight-warn">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <div>
+                            <strong>{{ alert.title }}</strong>
+                            <p>{{ alert.detail }}</p>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact">
+                <i class="fa-solid fa-circle-check"></i>
+                <p>No unusual spending spikes detected across your history.</p>
+            </div>
+        {% endif %}
+
+        {% if insights.recurring_candidates %}
+        <div class="divider"></div>
+        <h3>Detected Recurring Expenses</h3>
+        <div class="mini-list">
+            {% for d in insights.recurring_candidates %}
+                <div class="rec-card">
+                    <div>
+                        <strong>{{ d.title }} · {{ currency_symbol }}{{ "{:,.2f}".format(d.avg_amount) }}</strong>
+                        <p class="muted">{{ d.frequency|title }} · seen {{ d.occurrences }}x ({{ d.category }})</p>
+                    </div>
+                    <a href="{{ url_for('recurring_page') }}" class="btn btn-secondary btn-sm">Review</a>
+                </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Optional AI Financial Advisor</h2>
+                <p class="muted">
+                    {% if insights.ai_configured %}
+                        OpenAI API key detected. Generate an AI-assisted brief from your actual &amp; forecasted metrics.
+                    {% else %}
+                        Running local deterministic intelligence. Set <code>OPENAI_API_KEY</code> in your environment to enable optional LLM briefs.
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+
+        {% if ai_summary %}
+            <div class="ai-box">{{ ai_summary }}</div>
+        {% else %}
+            <div class="empty-state compact">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <p>No external AI calls are made unless <code>OPENAI_API_KEY</code> is configured and you click Generate.</p>
+            </div>
+        {% endif %}
+
+        {% if insights.ai_configured and entitlements and entitlements.is_pro %}
+            <form action="{{ url_for('generate_ai_summary') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>Generate AI Advisor Brief</span>
+                </button>
+            </form>
+        {% elif not (entitlements and entitlements.is_pro) %}
+            <a href="{{ url_for('subscription_page') }}" class="btn btn-secondary btn-sm">
+                <i class="fa-solid fa-crown"></i>
+                <span>AI Advisor requires Pro Plan</span>
+            </a>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Data Management: CSV Import/Export, Monthly Report, Backup/Restore -->
+<section class="grid-3">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>CSV Export &amp; Atomic Import</h2>
+                <p class="muted">All CSV rows are validated before committing</p>
+            </div>
+        </div>
+
+        <a href="{{ url_for('export_csv') }}" class="btn btn-secondary btn-block">
+            <i class="fa-solid fa-file-csv"></i>
+            <span>Download All ({{ txn_count }}) as CSV</span>
+        </a>
+
+        <div class="divider"></div>
+
+        <form action="{{ url_for('import_csv') }}" method="POST" enctype="multipart/form-data" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="field">
+                <label for="csv-file">Import CSV (date, description, amount, [type, category, payment_method])</label>
+                <input id="csv-file" type="file" name="csv_file" accept=".csv,text/csv" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-upload"></i>
+                <span>Validate &amp; Import CSV</span>
+            </button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Monthly Financial Statement</h2>
+                <p class="muted">Printable PDF-ready monthly summary</p>
+            </div>
+        </div>
+        <form method="GET" action="{{ url_for('monthly_report') }}" class="stack-form">
+            <div class="field">
+                <label for="rep-month">Select Month</label>
+                <input id="rep-month" type="month" name="month" value="{{ today_month }}" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-file-lines"></i>
+                <span>View Printable Statement</span>
+            </button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Full Workspace Backup</h2>
+                <p class="muted">Transactions, budgets, goals, recurring &amp; net worth</p>
+            </div>
+        </div>
+
+        <a href="{{ url_for('export_backup') }}" class="btn btn-secondary btn-block">
+            <i class="fa-solid fa-box-archive"></i>
+            <span>Download Full JSON Backup</span>
+        </a>
+
+        <div class="divider"></div>
+
+        <form action="{{ url_for('restore_backup') }}" method="POST" enctype="multipart/form-data" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="field">
+                <label for="bak-file">Restore JSON Backup</label>
+                <input id="bak-file" type="file" name="backup_file" accept=".json,application/json" required>
+            </div>
+            <label class="checkbox-row">
+                <input type="checkbox" name="replace_existing" value="1">
+                <span>Replace my existing workspace data</span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>Restore Backup</span>
+            </button>
+        </form>
+    </article>
+</section>
+{% endblock %}

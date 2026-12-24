@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Transactions · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Ledger Management</span>
+        <h1>Transactions</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('export_csv', **filters) }}" class="btn btn-secondary">
+            <i class="fa-solid fa-download"></i>
+            <span>Export CSV</span>
+        </a>
+        {% if transactions %}
+        <form action="{{ url_for('clear_data') }}" method="POST" onsubmit="return confirm('Delete ALL your transactions? This cannot be undone.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('transactions_page') }}">
+            <button type="submit" class="btn btn-danger-outline">
+                <i class="fa-solid fa-trash-can"></i>
+                <span>Clear All</span>
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Add Transaction + Custom Category -->
+<section class="grid-2-asym">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Add Transaction</h2>
+                <p class="muted">Supports auto-categorization and payment tracking.</p>
+            </div>
+            <span class="badge-smart" id="smartSuggestBadge" hidden>
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span id="smartSuggestText"></span>
+            </span>
+        </div>
+
+        <form action="{{ url_for('add_transaction') }}" method="POST" class="form-grid" data-smart-form>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('transactions_page') }}">
+
+            <div class="field span-2">
+                <label for="txn-desc">Description</label>
+                <input id="txn-desc" type="text" name="description" placeholder="Description" maxlength="100" required data-smart-desc>
+            </div>
+
+            <div class="field">
+                <label for="txn-amount">Amount ({{ currency_symbol }})</label>
+                <input id="txn-amount" type="number" step="0.01" min="0.01" name="amount" placeholder="0.00" required>
+            </div>
+
+            <div class="field">
+                <label for="txn-date">Date</label>
+                <input id="txn-date" type="date" name="date" value="{{ today }}" required>
+            </div>
+
+            <div class="field">
+                <label for="txn-type">Type</label>
+                <select id="txn-type" name="type" data-smart-type>
+                    <option value="Expense" selected>Expense</option>
+                    <option value="Income">Income</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="txn-cat">Category</label>
+                <select id="txn-cat" name="category" data-smart-cat>
+                    <option value="Auto">Auto (Smart)</option>
+                    {% for cat in categories %}
+                        <option value="{{ cat }}">{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="txn-method">Payment Method</label>
+                <select id="txn-method" name="payment_method">
+                    {% for method in payment_methods %}
+                        <option value="{{ method }}">{{ method }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="field field-submit">
+                <label>&nbsp;</label>
+                <button type="submit" class="btn btn-primary btn-block">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Add Transaction</span>
+                </button>
+            </div>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Custom Categories</h2>
+                <p class="muted">Create your own tags</p>
+            </div>
+        </div>
+
+        <form action="{{ url_for('add_category') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="field">
+                <label for="cat-name">Category Name</label>
+                <input id="cat-name" type="text" name="name" placeholder="e.g., Pet Care, Subscriptions" maxlength="50" required>
+            </div>
+            <div class="row-2">
+                <div class="field">
+                    <label for="cat-kind">Kind</label>
+                    <select id="cat-kind" name="kind">
+                        <option value="Expense">Expense</option>
+                        <option value="Income">Income</option>
+                        <option value="Both">Both</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="cat-color">Color</label>
+                    <input id="cat-color" type="color" name="color" value="#6366f1">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-block">Add Category</button>
+        </form>
+
+        {% if custom_categories %}
+            <div class="chip-list">
+                {% for c in custom_categories %}
+                    <form action="{{ url_for('delete_category', id=c.id) }}" method="POST" class="chip-form" onsubmit="return confirm('Remove custom category {{ c.name }}?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <span class="chip">
+                            <span class="dot" style="background: {{ c.color }}"></span>
+                            {{ c.name }}
+                            <button type="submit" aria-label="Remove {{ c.name }}">&times;</button>
+                        </span>
+                    </form>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </article>
+</section>
+
+<!-- Search, Filter & Sort -->
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Search, Filter &amp; Sort</h2>
+            <p class="muted">
+                Showing <strong>{{ transactions|length }}</strong> transaction(s) ·
+                Income: <span class="text-green">{{ currency_symbol }}{{ "{:,.2f}".format(filtered_income) }}</span> ·
+                Expense: <span class="text-red">{{ currency_symbol }}{{ "{:,.2f}".format(filtered_expense) }}</span>
+            </p>
+        </div>
+        <a href="{{ url_for('transactions_page') }}" class="text-link">Reset Filters</a>
+    </div>
+
+    <form method="GET" action="{{ url_for('transactions_page') }}" class="form-grid">
+        <div class="field span-2">
+            <label for="f-search">Search Description</label>
+            <input id="f-search" type="text" name="search" value="{{ filters.search }}" placeholder="Search merchant or note...">
+        </div>
+
+        <div class="field">
+            <label for="f-cat">Category</label>
+            <select id="f-cat" name="category">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                    <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="f-type">Type</label>
+            <select id="f-type" name="type">
+                <option value="">All Types</option>
+                {% for t in transaction_types %}
+                    <option value="{{ t }}" {% if filters.type == t %}selected{% endif %}>{{ t }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="f-method">Payment Method</label>
+            <select id="f-method" name="payment_method">
+                <option value="">All Methods</option>
+                {% for m in payment_methods %}
+                    <option value="{{ m }}" {% if filters.payment_method == m %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="f-start">From Date</label>
+            <input id="f-start" type="date" name="start_date" value="{{ filters.start_date }}">
+        </div>
+
+        <div class="field">
+            <label for="f-end">To Date</label>
+            <input id="f-end" type="date" name="end_date" value="{{ filters.end_date }}">
+        </div>
+
+        <div class="field">
+            <label for="f-min">Min {{ currency_symbol }}</label>
+            <input id="f-min" type="number" step="0.01" name="min_amount" value="{{ filters.min_amount }}" placeholder="0">
+        </div>
+
+        <div class="field">
+            <label for="f-max">Max {{ currency_symbol }}</label>
+            <input id="f-max" type="number" step="0.01" name="max_amount" value="{{ filters.max_amount }}" placeholder="Any">
+        </div>
+
+        <div class="field">
+            <label for="f-sort">Sort By</label>
+            <select id="f-sort" name="sort_by">
+                <option value="date" {% if filters.sort_by == 'date' %}selected{% endif %}>Date</option>
+                <option value="amount" {% if filters.sort_by == 'amount' %}selected{% endif %}>Amount</option>
+                <option value="category" {% if filters.sort_by == 'category' %}selected{% endif %}>Category</option>
+                <option value="description" {% if filters.sort_by == 'description' %}selected{% endif %}>Description</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label for="f-dir">Order</label>
+            <select id="f-dir" name="sort_dir">
+                <option value="desc" {% if filters.sort_dir == 'desc' %}selected{% endif %}>Descending</option>
+                <option value="asc" {% if filters.sort_dir == 'asc' %}selected{% endif %}>Ascending</option>
+            </select>
+        </div>
+
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-filter"></i>
+                <span>Apply</span>
+            </button>
+        </div>
+    </form>
+
+    {% if transactions %}
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Method</th>
+                        <th>Type</th>
+                        <th class="num">Amount</th>
+                        <th class="actions-col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for txn in transactions %}
+                    <tr>
+                        <td data-label="Date">{{ txn.date }}</td>
+                        <td data-label="Description"><strong>{{ txn.description }}</strong></td>
+                        <td data-label="Category">
+                            <span class="tag">
+                                <span class="dot" style="background: {{ color_map.get(txn.category, '#6366f1') }}"></span>
+                                {{ txn.category }}
+                            </span>
+                        </td>
+                        <td data-label="Method">{{ txn.payment_method or 'Other' }}</td>
+                        <td data-label="Type">
+                            <span class="pill {% if txn.type == 'Income' %}pill-success{% else %}pill-danger{% endif %}">
+                                {{ txn.type }}
+                            </span>
+                        </td>
+                        <td data-label="Amount" class="num {% if txn.type == 'Income' %}text-green{% else %}text-red{% endif %}">
+                            {% if txn.type == 'Income' %}+{% else %}-{% endif %}{{ currency_symbol }}{{ "{:,.2f}".format(txn.amount) }}
+                        </td>
+                        <td data-label="Actions" class="actions-col">
+                            <div class="row-actions">
+                                <a href="{{ url_for('edit_transaction', id=txn.id) }}" class="icon-btn" title="Edit" aria-label="Edit transaction">
+                                    <i class="fa-solid fa-pen"></i>
+                                </a>
+                                <form action="{{ url_for('delete_transaction', id=txn.id) }}" method="POST" onsubmit="return confirm('Delete this transaction?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="next" value="{{ url_for('transactions_page') }}">
+                                    <button type="submit" class="icon-btn danger-ghost" title="Delete" aria-label="Delete transaction">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <p>No transactions match your current filters.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

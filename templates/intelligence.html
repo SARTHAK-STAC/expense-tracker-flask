@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}AI Financial Intelligence · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Phase 4 · Financial Intelligence Engine</span>
+        <h1>AI Command Center</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('intelligence_monthly_report_page', month=selected_month) }}" class="btn btn-secondary">
+            <i class="fa-solid fa-file-lines"></i>
+            <span>AI Monthly Report</span>
+        </a>
+        <a href="{{ url_for('intelligence_forecasts_page') }}" class="btn btn-primary">
+            <i class="fa-solid fa-crown"></i>
+            <span>Pro Forecasts</span>
+        </a>
+    </div>
+</div>
+
+<!-- Quota & Provider Diagnostics -->
+<section class="panel">
+    <div class="stats-inline">
+        <div>
+            <small class="muted">Active Provider</small>
+            <strong>{{ provider_diag.active_provider|title }} ({{ provider_diag.active_model }})</strong>
+        </div>
+        <div>
+            <small class="muted">Daily AI Quota ({{ usage.plan|title }})</small>
+            <strong>{{ usage.daily_requests_used }} / {{ usage.daily_requests_limit }} requests used</strong>
+        </div>
+        <div>
+            <small class="muted">Monthly Token Usage</small>
+            <strong>{{ "{:,}".format(usage.monthly_tokens_used) }} / {{ "{:,}".format(usage.monthly_tokens_limit) }}</strong>
+        </div>
+        <div>
+            <small class="muted">Est. AI Cost (MTD)</small>
+            <strong>${{ usage.monthly_estimated_cost_usd }}</strong>
+        </div>
+    </div>
+</section>
+
+{% if context.data_quality.warnings %}
+<section class="alert-banner-stack">
+    {% for w in context.data_quality.warnings %}
+    <div class="flash flash-info">
+        <i class="fa-solid fa-circle-info"></i>
+        <span>{{ w }}</span>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
+
+<!-- Financial Context Overview KPIs -->
+<section class="kpi-grid">
+    <article class="kpi-card kpi-primary">
+        <div class="kpi-head"><span>Net Worth</span><span class="kpi-icon"><i class="fa-solid fa-scale-balanced"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(context.net_worth.net_worth|float) }}</div>
+        <div class="kpi-foot">Assets {{ fmt_money(context.net_worth.total_assets|float) }} · Liabilities {{ fmt_money(context.net_worth.total_liabilities|float) }}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>{{ selected_month }} Cashflow</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(context.cashflow.savings|float) }}</div>
+        <div class="kpi-foot">In {{ fmt_money(context.cashflow.income|float) }} · Out {{ fmt_money(context.cashflow.expense|float) }} ({{ context.cashflow.savings_rate_pct }}%)</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Tracked Portfolio</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-chart-line"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(context.wealth.total_portfolio_value|float) }}</div>
+        <div class="kpi-foot">Income {{ fmt_money(context.wealth.dividend_and_interest_income|float) }} · Unrealized {{ fmt_money(context.wealth.unrealized_gain|float) }}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Forecast Next Month <span class="pill pill-indigo">Estimate</span></span></div>
+        <div class="kpi-value">{{ fmt_money(forecasts.monthly_cashflow.projected_expense|float) }}</div>
+        <div class="kpi-foot">Est. spend (${{ '' }}{{ forecasts.monthly_cashflow.expense_range_low }}–{{ forecasts.monthly_cashflow.expense_range_high }} in {{ context.currency }})</div>
+    </article>
+</section>
+
+<!-- Conversational Financial Assistant -->
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>AI Financial Assistant</h2>
+            <p class="muted">Grounded strictly in your verified ledger &amp; wealth calculations. Never executes mutations or gives securities buy/sell advice.</p>
+        </div>
+    </div>
+
+    <form action="{{ url_for('intelligence_ask') }}" method="POST" class="form-grid" id="aiAskForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field" style="grid-column: span 3;">
+            <label for="ai-question">Ask about your spending, savings rate, budgets, net worth, or investments</label>
+            <input id="ai-question" type="text" name="question" placeholder="e.g., Where did my money go this month?" maxlength="400" required value="{{ last_qa.question if last_qa else '' }}">
+        </div>
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary btn-block" {% if usage.daily_requests_remaining <= 0 %}disabled{% endif %}>
+                <i class="fa-solid fa-paper-plane"></i>
+                <span>Ask Assistant</span>
+            </button>
+        </div>
+    </form>
+
+    <div class="row-actions" style="margin-top: 10px; flex-wrap: wrap; gap: 6px;">
+        {% for prompt in [
+            "Where did my money go this month?",
+            "Why did my savings rate change?",
+            "How much do I spend on recurring payments?",
+            "What is my current investment allocation?",
+            "Am I progressing toward my savings goal?",
+            "Summarize my financial position"
+        ] %}
+        <button type="button" class="btn btn-secondary btn-sm ai-quick-q" data-q="{{ prompt }}">{{ prompt }}</button>
+        {% endfor %}
+    </div>
+
+    <div id="aiResponseBox" style="margin-top: 14px;" {% if not last_qa %}hidden{% endif %}>
+        <div class="ai-box" id="aiAnswerText">{% if last_qa %}{{ last_qa.answer }}{% endif %}</div>
+        <small class="muted" id="aiAnswerMeta">
+            {% if last_qa %}
+                Provider: {{ last_qa.provider }} ({{ last_qa.model }}) · Period: {{ last_qa.reporting_month }}
+                {% if last_qa.warnings %} · {{ last_qa.warnings|join(' ') }}{% endif %}
+            {% endif %}
+        </small>
+    </div>
+</section>
+
+<!-- Rule-Based Spending & Wealth Insights -->
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Spending &amp; Budget Insights ({{ spending_insights|length }})</h2>
+                <p class="muted">Deterministic checks with calculations &amp; period citations</p>
+            </div>
+        </div>
+        {% if spending_insights %}
+            <div class="insight-stack">
+                {% for ins in spending_insights %}
+                <div class="insight-item {% if ins.severity in ('warning', 'alert') %}insight-warn{% endif %}">
+                    <i class="fa-solid {% if ins.severity == 'alert' %}fa-triangle-exclamation{% else %}fa-lightbulb{% endif %}"></i>
+                    <div>
+                        <strong>{{ ins.title }}</strong> <span class="tag">{{ ins.period }}</span>
+                        <p>{{ ins.summary }}</p>
+                        <small class="muted">Limitation: {{ ins.limitations }}</small>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact"><p>No cashflow alerts for {{ selected_month }}.</p></div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Wealth &amp; Net Worth Insights ({{ wealth_insights|length }})</h2>
+                <p class="muted">Portfolio concentration, stale quotes &amp; net-worth checks</p>
+            </div>
+        </div>
+        {% if wealth_insights %}
+            <div class="insight-stack">
+                {% for ins in wealth_insights %}
+                <div class="insight-item {% if ins.severity in ('warning', 'alert') %}insight-warn{% endif %}">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <div>
+                        <strong>{{ ins.title }}</strong> <span class="tag">{{ ins.period }}</span>
+                        <p>{{ ins.summary }}</p>
+                        <small class="muted">Limitation: {{ ins.limitations }}</small>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state compact"><p>Add portfolio assets or net worth snapshots to generate wealth insights.</p></div>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var input = document.getElementById('ai-question');
+    var form = document.getElementById('aiAskForm');
+    var box = document.getElementById('aiResponseBox');
+    var txt = document.getElementById('aiAnswerText');
+    var meta = document.getElementById('aiAnswerMeta');
+
+    document.querySelectorAll('.ai-quick-q').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (input) {
+                input.value = btn.getAttribute('data-q') || '';
+                input.focus();
+            }
+        });
+    });
+
+    if (form && input && box && txt && meta) {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var q = input.value.trim();
+            if (!q) return;
+            var csrf = form.querySelector('input[name="csrf_token"]').value;
+            txt.textContent = 'Analyzing stored financial context...';
+            meta.textContent = '';
+            box.hidden = false;
+
+            fetch('{{ url_for("intelligence_ask") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrf
+                },
+                body: JSON.stringify({ question: q })
+            })
+            .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
+            .then(function(res) {
+                if (!res.ok) {
+                    txt.textContent = res.data.error || 'Could not process request.';
+                    return;
+                }
+                txt.textContent = res.data.answer || '';
+                meta.textContent = 'Provider: ' + res.data.provider + ' (' + res.data.model + ') · Period: ' + res.data.reporting_month;
+            })
+            .catch(function() {
+                txt.textContent = 'Network error while querying Financial Assistant.';
+            });
+        });
+    }
+});
+</script>
+{% endblock %}
