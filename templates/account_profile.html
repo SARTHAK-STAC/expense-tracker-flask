@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Profile · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Account</span>
+        <h1>Profile &amp; Regional Identity</h1>
+    </div>
+    <a href="{{ url_for('onboarding_page') }}" class="btn btn-secondary">Revisit Onboarding</a>
+</div>
+
+<section class="grid-2-asym">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Account Status</h2>
+                <p class="muted">@{{ current_user.username }}</p>
+            </div>
+        </div>
+        <div class="mini-list">
+            <div class="mini-row">
+                <span>Email Verification</span>
+                {% if current_user.email and current_user.email_verified %}
+                    <span class="pill pill-success">Verified</span>
+                {% elif current_user.email %}
+                    <span class="pill pill-warn">Pending Verification</span>
+                {% else %}
+                    <span class="tag">No Email Set</span>
+                {% endif %}
+            </div>
+            <div class="mini-row">
+                <span>Active Plan</span>
+                <span class="pill pill-indigo">{{ entitlements.plan_name }}</span>
+            </div>
+            <div class="mini-row">
+                <span>Currency / Region</span>
+                <strong>{{ current_user.currency }} · {{ current_user.country }}</strong>
+            </div>
+        </div>
+
+        {% if current_user.email and not current_user.email_verified %}
+        <div class="divider"></div>
+        <form action="{{ url_for('resend_verification') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-secondary btn-block">Resend Verification Link</button>
+        </form>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <h2>Edit Profile</h2>
+        </div>
+        <form action="{{ url_for('profile_page') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="row-2">
+                <div class="field">
+                    <label for="p-name">Display Name</label>
+                    <input id="p-name" type="text" name="display_name" value="{{ current_user.display_name or current_user.username }}" maxlength="80" required>
+                </div>
+                <div class="field">
+                    <label for="p-email">Email Address</label>
+                    <input id="p-email" type="email" name="email" value="{{ current_user.email or '' }}" placeholder="you@example.com" maxlength="120">
+                </div>
+            </div>
+
+            <div class="row-3">
+                <div class="field">
+                    <label for="p-country">Country</label>
+                    <select id="p-country" name="country">
+                        {% for code, label in supported_countries %}
+                            <option value="{{ code }}" {% if current_user.country == code %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="p-currency">Preferred Currency</label>
+                    <select id="p-currency" name="currency">
+                        {% for code, info in supported_currencies.items() %}
+                            <option value="{{ code }}" {% if current_user.currency == code %}selected{% endif %}>{{ code }} ({{ info.symbol|trim }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="p-tz">Timezone</label>
+                    <select id="p-tz" name="timezone">
+                        {% for tz in supported_timezones %}
+                            <option value="{{ tz }}" {% if current_user.timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="row-actions end">
+                <button type="submit" class="btn btn-primary">Save Profile</button>
+            </div>
+        </form>
+    </article>
+</section>
+{% endblock %}

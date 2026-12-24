@@ -1,34 +1,75 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Edit Transaction</title>
-</head>
-<body>
+{% extends "base.html" %}
+{% block title %}Edit Transaction · {{ app_name }}{% endblock %}
 
-<h1>Edit Transaction</h1>
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Ledger Entry #{{ transaction.id }}</span>
+        <h1>Edit Transaction</h1>
+    </div>
+    <a href="{{ url_for('transactions_page') }}" class="btn btn-secondary">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Back to Ledger</span>
+    </a>
+</div>
 
-<form action="/update/{{ transaction.id }}" method="POST">
+<section class="panel narrow-panel">
+    <form action="{{ url_for('update_transaction', id=transaction.id) }}" method="POST" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-    <input
-        type="text"
-        name="description"
-        value="{{ transaction.description }}"
-        required
-    >
+        <div class="field">
+            <label for="edit-desc">Description</label>
+            <input id="edit-desc" type="text" name="description" value="{{ transaction.description }}" maxlength="100" required>
+        </div>
 
-    <input
-        type="number"
-        step="0.01"
-        name="amount"
-        value="{{ transaction.amount }}"
-        required
-    >
+        <div class="row-2">
+            <div class="field">
+                <label for="edit-amount">Amount ({{ currency_symbol }})</label>
+                <input id="edit-amount" type="number" step="0.01" min="0.01" name="amount" value="{{ transaction.amount }}" required>
+            </div>
 
-    <button type="submit">
-        Update
-    </button>
+            <div class="field">
+                <label for="edit-date">Date</label>
+                <input id="edit-date" type="date" name="date" value="{{ transaction.date }}" required>
+            </div>
+        </div>
 
-</form>
+        <div class="row-3">
+            <div class="field">
+                <label for="edit-type">Type</label>
+                <select id="edit-type" name="type">
+                    {% for t in transaction_types %}
+                        <option value="{{ t }}" {% if transaction.type == t %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </div>
 
-</body>
-</html>
+            <div class="field">
+                <label for="edit-cat">Category</label>
+                <select id="edit-cat" name="category">
+                    {% for cat in categories %}
+                        <option value="{{ cat }}" {% if transaction.category == cat %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="field">
+                <label for="edit-method">Payment Method</label>
+                <select id="edit-method" name="payment_method">
+                    {% for method in payment_methods %}
+                        <option value="{{ method }}" {% if (transaction.payment_method or 'Other') == method %}selected{% endif %}>{{ method }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="row-actions end">
+            <a href="{{ url_for('transactions_page') }}" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-check"></i>
+                <span>Save Changes</span>
+            </button>
+        </div>
+    </form>
+</section>
+{% endblock %}

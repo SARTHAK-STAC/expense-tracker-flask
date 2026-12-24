@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Financial Reports · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Statements &amp; Comparisons</span>
+        <h1>Advanced Financial Reports</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('export_report_csv', start_date=start_date, end_date=end_date) }}" class="btn btn-secondary">
+            <i class="fa-solid fa-file-csv"></i>
+            <span>Download Summary CSV</span>
+        </a>
+        <a href="{{ url_for('monthly_report', month=today_month) }}" class="btn btn-primary">
+            <i class="fa-solid fa-print"></i>
+            <span>Printable PDF Statement</span>
+        </a>
+    </div>
+</div>
+
+<section class="panel">
+    <form method="GET" action="{{ url_for('reports_page') }}" class="form-grid">
+        <div class="field">
+            <label for="rep-start">Period Start</label>
+            <input id="rep-start" type="date" name="start_date" value="{{ start_date }}">
+        </div>
+        <div class="field">
+            <label for="rep-end">Period End</label>
+            <input id="rep-end" type="date" name="end_date" value="{{ end_date }}">
+        </div>
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <button type="submit" class="btn btn-primary btn-block">Generate Report</button>
+        </div>
+        <div class="field field-submit">
+            <label>&nbsp;</label>
+            <a href="{{ url_for('reports_page') }}" class="btn btn-secondary btn-block">Reset</a>
+        </div>
+    </form>
+</section>
+
+<section class="kpi-grid">
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Period Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-up"></i></span></div>
+        <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.period_income) }}</div>
+        <div class="kpi-foot">{{ report.analytics.count }} transaction(s)</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Period Expense</span><span class="kpi-icon icon-red"><i class="fa-solid fa-arrow-down"></i></span></div>
+        <div class="kpi-value text-red">{{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.period_expense) }}</div>
+        <div class="kpi-foot">Avg daily: {{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.avg_daily_spending) }}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Net Savings</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span></div>
+        <div class="kpi-value {% if report.analytics.period_savings >= 0 %}text-green{% else %}text-red{% endif %}">{{ currency_symbol }}{{ "{:,.2f}".format(report.analytics.period_savings) }}</div>
+        <div class="kpi-foot">Savings rate: {{ report.analytics.savings_rate }}%</div>
+    </article>
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Category Comparison</h2>
+                <p class="muted">{{ report.comp_current_range }} vs {{ report.comp_previous_range }}</p>
+            </div>
+        </div>
+        {% if report.category_comparison %}
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th class="num">Selected</th>
+                        <th class="num">Previous</th>
+                        <th class="num">Change</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in report.category_comparison %}
+                    <tr>
+                        <td data-label="Category"><strong>{{ row.category }}</strong></td>
+                        <td data-label="Selected" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.current) }}</td>
+                        <td data-label="Previous" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(row.previous) }}</td>
+                        <td data-label="Change" class="num">
+                            <span class="pill {% if row.delta > 0 %}pill-danger{% elif row.delta < 0 %}pill-success{% else %}tag{% endif %}">
+                                {% if row.delta > 0 %}+{% endif %}{{ currency_symbol }}{{ "{:,.2f}".format(row.delta) }}
+                                {% if row.delta_pct is not none %}({{ row.delta_pct }}%){% endif %}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state compact"><p>No expense records available for period comparison.</p></div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Savings History</h2>
+                <p class="muted">Monthly net savings &amp; cumulative growth</p>
+            </div>
+        </div>
+        {% if report.savings_history %}
+            <div class="chart-wrap">
+                <canvas id="savingsHistoryChart"></canvas>
+            </div>
+        {% else %}
+            <div class="empty-state compact"><p>No savings history yet.</p></div>
+        {% endif %}
+    </article>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Annual Summaries</h2>
+            <p class="muted">Year-by-year income, expense, and savings rate</p>
+        </div>
+    </div>
+    {% if report.annual_summaries %}
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr>
+                    <th>Year</th>
+                    <th class="num">Total Income</th>
+                    <th class="num">Total Expense</th>
+                    <th class="num">Net Savings</th>
+                    <th class="num">Savings Rate</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for y in report.annual_summaries %}
+                <tr>
+                    <td data-label="Year"><strong>{{ y.year }}</strong></td>
+                    <td data-label="Total Income" class="num text-green">{{ currency_symbol }}{{ "{:,.2f}".format(y.income) }}</td>
+                    <td data-label="Total Expense" class="num text-red">{{ currency_symbol }}{{ "{:,.2f}".format(y.expense) }}</td>
+                    <td data-label="Net Savings" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(y.savings) }}</td>
+                    <td data-label="Savings Rate" class="num">{{ y.savings_rate }}%</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state compact"><p>No annual records yet.</p></div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if report.savings_history %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var palette = window.FinPulseCharts.getPalette();
+    new Chart(document.getElementById('savingsHistoryChart'), {
+        type: 'bar',
+        data: {
+            labels: {{ report.savings_history | map(attribute='label') | list | tojson }},
+            datasets: [
+                {
+                    label: 'Monthly Net Savings',
+                    data: {{ report.savings_history | map(attribute='savings') | list | tojson }},
+                    backgroundColor: 'rgba(16, 185, 129, 0.78)',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Cumulative Savings',
+                    data: {{ report.savings_history | map(attribute='cumulative_savings') | list | tojson }},
+                    type: 'line',
+                    borderColor: '#6366f1',
+                    tension: 0.3
+                }
+            ]
+        },
+        options: window.FinPulseCharts.baseOptions(palette)
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

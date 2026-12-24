@@ -1,37 +1,80 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Login</title>
-</head>
-<body>
+{% extends "base.html" %}
+{% block title %}Sign In · {{ app_name }}{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 
-<h1>Login</h1>
+{% block auth_content %}
+<div class="auth-layout">
+    <div class="auth-card">
+        <div class="auth-top">
+            <div class="brand">
+                <span class="brand-icon"><i class="fa-solid fa-chart-line"></i></span>
+                <span class="brand-text">
+                    <strong>{{ app_name }}</strong>
+                    <small>{{ app_tagline }}</small>
+                </span>
+            </div>
+            <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme">
+                <i class="fa-solid fa-moon" id="themeIcon"></i>
+            </button>
+        </div>
 
-<form method="POST">
+        <h1>Welcome back</h1>
+        <p class="auth-subtitle">Sign in with your username or email to access your workspace.</p>
 
-    <input
-        type="text"
-        name="username"
-        placeholder="Username"
-        required
-    >
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack">
+                    {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}">
+                            <i class="fa-solid {% if category == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+                            <span>{{ message }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
 
-    <input
-        type="password"
-        name="password"
-        placeholder="Password"
-        required
-    >
+        <form method="POST" action="{{ url_for('login') }}" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="onboarding_flow" value="1">
 
-    <button type="submit">
-        Login
-    </button>
+            <div class="field">
+                <label for="username">Username or Email</label>
+                <input
+                    id="username"
+                    type="text"
+                    name="username"
+                    value="{{ username or '' }}"
+                    placeholder="username or you@example.com"
+                    autocomplete="username"
+                    required
+                >
+            </div>
 
-</form>
+            <div class="field">
+                <div class="mini-row">
+                    <label for="password">Password</label>
+                    <a href="{{ url_for('forgot_password') }}" class="text-link">Forgot password?</a>
+                </div>
+                <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    placeholder="Enter your password"
+                    autocomplete="current-password"
+                    required
+                >
+            </div>
 
-<a href="/signup">
-    Don't have an account? Signup
-</a>
+            <button type="submit" class="btn btn-primary btn-block">
+                <span>Sign In</span>
+                <i class="fa-solid fa-arrow-right"></i>
+            </button>
+        </form>
 
-</body>
-</html>
+        <p class="auth-footer">
+            New here? <a href="{{ url_for('signup') }}">Create an account</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}Recurring Payments · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Bills &amp; Subscriptions</span>
+        <h1>Recurring Payments Manager</h1>
+    </div>
+    <a href="{{ url_for('calendar_page') }}" class="btn btn-secondary">
+        <i class="fa-solid fa-calendar-days"></i>
+        <span>View Calendar</span>
+    </a>
+</div>
+
+{% if overview.notifications %}
+<section class="alert-banner-stack">
+    {% for note in overview.notifications %}
+        <div class="flash flash-{{ 'error' if note.severity == 'danger' else 'warn' }}">
+            <i class="fa-solid fa-bell"></i>
+            <span><strong>{{ note.title }}</strong> — {{ note.detail }}</span>
+        </div>
+    {% endfor %}
+</section>
+{% endif %}
+
+<section class="kpi-grid">
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Est. Annual Recurring Spend</span><span class="kpi-icon icon-red"><i class="fa-solid fa-rotate"></i></span></div>
+        <div class="kpi-value text-red">{{ currency_symbol }}{{ "{:,.2f}".format(overview.annual_expense) }}</div>
+        <div class="kpi-foot">~{{ currency_symbol }}{{ "{:,.2f}".format(overview.monthly_equivalent_expense) }} / month equivalent</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Est. Annual Recurring Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-money-bill-wave"></i></span></div>
+        <div class="kpi-value text-green">{{ currency_symbol }}{{ "{:,.2f}".format(overview.annual_income) }}</div>
+        <div class="kpi-foot">Across active scheduled inflows</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Active Subscriptions</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-repeat"></i></span></div>
+        <div class="kpi-value">{{ overview.subscriptions|length }}</div>
+        <div class="kpi-foot">{{ overview.active_count }} total active schedules</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Due Within 30 Days</span><span class="kpi-icon"><i class="fa-solid fa-calendar-check"></i></span></div>
+        <div class="kpi-value">{{ overview.upcoming|length }}</div>
+        <div class="kpi-foot">Upcoming scheduled items</div>
+    </article>
+</section>
+
+<section class="grid-2-asym">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Add Recurring Payment</h2>
+                <p class="muted">Schedule bills, subscriptions, or regular income</p>
+            </div>
+        </div>
+        <form action="{{ url_for('add_recurring') }}" method="POST" class="stack-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="field">
+                <label for="rec-title">Title</label>
+                <input id="rec-title" type="text" name="title" placeholder="e.g., Netflix, House Rent, Monthly Salary" maxlength="100" required>
+            </div>
+
+            <div class="row-2">
+                <div class="field">
+                    <label for="rec-amount">Amount ({{ currency_symbol }})</label>
+                    <input id="rec-amount" type="number" step="0.01" min="0.01" name="amount" placeholder="0.00" required>
+                </div>
+                <div class="field">
+                    <label for="rec-freq">Frequency</label>
+                    <select id="rec-freq" name="frequency">
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly" selected>Monthly</option>
+                        <option value="quarterly">Quarterly</option>
+                        <option value="yearly">Yearly</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row-2">
+                <div class="field">
+                    <label for="rec-type">Type</label>
+                    <select id="rec-type" name="type">
+                        <option value="Expense" selected>Expense</option>
+                        <option value="Income">Income</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="rec-cat">Category</label>
+                    <select id="rec-cat" name="category">
+                        {% for cat in categories %}
+                            <option value="{{ cat }}" {% if cat == 'Bills' %}selected{% endif %}>{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="row-2">
+                <div class="field">
+                    <label for="rec-method">Payment Method</label>
+                    <select id="rec-method" name="payment_method">
+                        {% for method in payment_methods %}
+                            <option value="{{ method }}">{{ method }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="rec-due">Next Due Date</label>
+                    <input id="rec-due" type="date" name="next_due_date" value="{{ today }}" required>
+                </div>
+            </div>
+
+            <label class="checkbox-row">
+                <input type="checkbox" name="is_subscription" value="1">
+                <span>Track as a subscription</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-block">
+                <i class="fa-solid fa-plus"></i>
+                <span>Save Recurring Item</span>
+            </button>
+        </form>
+
+        {% if detected %}
+        <div class="divider"></div>
+        <h3>Detected in Your History</h3>
+        <p class="muted">Repeated expenses found in past transactions:</p>
+        <div class="mini-list">
+            {% for d in detected %}
+            <div class="rec-card">
+                <div>
+                    <strong>{{ d.title }} · {{ currency_symbol }}{{ "{:,.0f}".format(d.avg_amount) }}</strong>
+                    <p class="muted">{{ d.frequency|title }} · seen {{ d.occurrences }}x ({{ d.category }})</p>
+                </div>
+                <form action="{{ url_for('add_recurring') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="title" value="{{ d.title }}">
+                    <input type="hidden" name="amount" value="{{ d.avg_amount }}">
+                    <input type="hidden" name="category" value="{{ d.category }}">
+                    <input type="hidden" name="type" value="Expense">
+                    <input type="hidden" name="payment_method" value="{{ d.payment_method }}">
+                    <input type="hidden" name="frequency" value="{{ d.frequency }}">
+                    <input type="hidden" name="next_due_date" value="{{ today }}">
+                    <input type="hidden" name="is_subscription" value="1">
+                    <button type="submit" class="btn btn-secondary btn-sm">Track</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Scheduled Recurring Items</h2>
+                <p class="muted">Marking paid advances the due date without creating duplicate transactions.</p>
+            </div>
+        </div>
+
+        {% if overview.payments %}
+        <div class="mini-list">
+            {% for item in overview.payments %}
+            <div class="budget-row">
+                <div class="budget-row-top">
+                    <div>
+                        <strong>{{ item.title }}</strong>
+                        {% if item.is_subscription %}<span class="pill pill-indigo">Subscription</span>{% endif %}
+                        <span class="pill {% if item.due_status == 'overdue' %}pill-danger{% elif item.due_status == 'due_soon' %}pill-warn{% elif item.due_status == 'paused' %}tag{% else %}pill-success{% endif %}">
+                            {% if item.due_status == 'overdue' %}Overdue
+                            {% elif item.due_status == 'due_soon' %}Due Soon
+                            {% elif item.due_status == 'paused' %}Paused
+                            {% else %}Scheduled{% endif %}
+                        </span>
+                    </div>
+                    <strong class="{% if item.type == 'Income' %}text-green{% else %}text-red{% endif %}">
+                        {% if item.type == 'Income' %}+{% else %}-{% endif %}{{ currency_symbol }}{{ "{:,.2f}".format(item.amount) }} / {{ item.frequency }}
+                    </strong>
+                </div>
+
+                <div class="summary-strip muted">
+                    <span>{{ item.category }} · {{ item.payment_method }} · Next due: <strong>{{ item.next_due_date }}</strong>{% if item.last_paid_date %} · Last paid: {{ item.last_paid_date }}{% endif %}</span>
+                    <span>{{ currency_symbol }}{{ "{:,.0f}".format(item.annual_amount) }}/yr</span>
+                </div>
+
+                <div class="row-actions end">
+                    {% if item.active %}
+                    <form action="{{ url_for('pay_recurring', id=item.id) }}" method="POST" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label class="checkbox-row">
+                            <input type="checkbox" name="log_transaction" value="1">
+                            <span>Also log in ledger</span>
+                        </label>
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            <i class="fa-solid fa-check"></i>
+                            <span>Mark Paid</span>
+                        </button>
+                    </form>
+                    {% endif %}
+                    <form action="{{ url_for('toggle_recurring', id=item.id) }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-secondary btn-sm">
+                            {{ 'Pause' if item.active else 'Resume' }}
+                        </button>
+                    </form>
+                    <form action="{{ url_for('delete_recurring', id=item.id) }}" method="POST" onsubmit="return confirm('Delete recurring payment {{ item.title }}?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="icon-btn danger-ghost" aria-label="Delete recurring item">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i class="fa-solid fa-rotate"></i>
+            <p>No recurring bills or subscriptions scheduled yet.</p>
+        </div>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

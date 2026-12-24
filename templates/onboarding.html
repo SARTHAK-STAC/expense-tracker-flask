@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Welcome Setup · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Step-by-Step Onboarding</span>
+        <h1>Personalize your workspace</h1>
+    </div>
+    <form action="{{ url_for('skip_onboarding') }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary">Skip setup for now</button>
+    </form>
+</div>
+
+<section class="panel narrow-panel">
+    <form action="{{ url_for('onboarding_page') }}" method="POST" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <h2>1. Identity &amp; Regional Preferences</h2>
+        <div class="row-2">
+            <div class="field">
+                <label for="ob-name">Display Name</label>
+                <input id="ob-name" type="text" name="display_name" value="{{ current_user.display_name or current_user.username }}" maxlength="80" required>
+            </div>
+            <div class="field">
+                <label for="ob-country">Country</label>
+                <select id="ob-country" name="country">
+                    {% for code, label in supported_countries %}
+                        <option value="{{ code }}" {% if current_user.country == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="row-2">
+            <div class="field">
+                <label for="ob-currency">Preferred Currency</label>
+                <select id="ob-currency" name="currency">
+                    {% for code, info in supported_currencies.items() %}
+                        <option value="{{ code }}" {% if current_user.currency == code %}selected{% endif %}>{{ code }} ({{ info.symbol|trim }}) — {{ info.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="ob-tz">Timezone</label>
+                <select id="ob-tz" name="timezone">
+                    {% for tz in supported_timezones %}
+                        <option value="{{ tz }}" {% if current_user.timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="divider"></div>
+        <h2>2. Financial Preferences (Optional)</h2>
+        <div class="row-2">
+            <div class="field">
+                <label for="ob-income">Target Monthly Income ({{ currency_symbol }})</label>
+                <input id="ob-income" type="number" step="0.01" min="0" name="monthly_income_target" value="{{ current_user.monthly_income_target or '' }}" placeholder="Optional">
+            </div>
+            <div class="field">
+                <label for="ob-opening">Opening Balance ({{ currency_symbol }})</label>
+                <input id="ob-opening" type="number" step="0.01" min="0" name="opening_amount" placeholder="Optional starting income">
+            </div>
+        </div>
+
+        <div class="divider"></div>
+        <h2>3. First Financial Goal (Optional)</h2>
+        <div class="row-3">
+            <div class="field">
+                <label for="ob-gtitle">Goal Name</label>
+                <input id="ob-gtitle" type="text" name="goal_title" placeholder="e.g., Emergency Fund" maxlength="80">
+            </div>
+            <div class="field">
+                <label for="ob-gamt">Target Amount</label>
+                <input id="ob-gamt" type="number" step="0.01" min="1" name="goal_target" placeholder="Optional">
+            </div>
+            <div class="field">
+                <label for="ob-gdate">Target Date</label>
+                <input id="ob-gdate" type="date" name="goal_date" value="{{ default_goal_date }}">
+            </div>
+        </div>
+
+        <div class="row-actions end">
+            <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-check"></i>
+                <span>Save &amp; Open Dashboard</span>
+            </button>
+        </div>
+    </form>
+</section>
+{% endblock %}

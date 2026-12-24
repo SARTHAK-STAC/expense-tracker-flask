@@ -1,43 +1,97 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Signup</title>
-</head>
-<body>
+{% extends "base.html" %}
+{% block title %}Create Account · {{ app_name }}{% endblock %}
+{% block body_class %}auth-body{% endblock %}
 
-    <h1>Create Account</h1>
+{% block auth_content %}
+<div class="auth-layout">
+    <div class="auth-card">
+        <div class="auth-top">
+            <div class="brand">
+                <span class="brand-icon"><i class="fa-solid fa-chart-line"></i></span>
+                <span class="brand-text">
+                    <strong>{{ app_name }}</strong>
+                    <small>{{ app_tagline }}</small>
+                </span>
+            </div>
+            <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme">
+                <i class="fa-solid fa-moon" id="themeIcon"></i>
+            </button>
+        </div>
 
-    <form method="POST">
+        <h1>Create your account</h1>
+        <p class="auth-subtitle">Organize cashflow, budgets, net worth, and goals in one calm place.</p>
 
-        <input
-            type="text"
-            name="username"
-            placeholder="Username"
-            required
-        >
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-stack">
+                    {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}">
+                            <i class="fa-solid {% if category == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+                            <span>{{ message }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
 
-        <br><br>
+        <form method="POST" action="{{ url_for('signup') }}" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-        <input
-            type="password"
-            name="password"
-            placeholder="Password"
-            required
-        >
+            <div class="field">
+                <label for="display_name">Full / Display Name</label>
+                <input id="display_name" type="text" name="display_name" placeholder="e.g., Aarav Sharma" maxlength="80">
+            </div>
 
-        <br><br>
+            <div class="field">
+                <label for="username">Username</label>
+                <input
+                    id="username"
+                    type="text"
+                    name="username"
+                    value="{{ username or '' }}"
+                    placeholder="Choose a unique username"
+                    maxlength="50"
+                    autocomplete="username"
+                    required
+                >
+            </div>
 
-        <button type="submit">
-            Signup
-        </button>
+            <div class="field">
+                <label for="email">Email Address</label>
+                <input
+                    id="email"
+                    type="email"
+                    name="email"
+                    value="{{ email or '' }}"
+                    placeholder="you@example.com"
+                    maxlength="120"
+                    autocomplete="email"
+                    required
+                >
+            </div>
 
-    </form>
+            <div class="field">
+                <label for="password">Password</label>
+                <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    placeholder="At least 4 characters"
+                    minlength="4"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
 
-    <br>
+            <button type="submit" class="btn btn-primary btn-block">
+                <span>Create Free Account</span>
+                <i class="fa-solid fa-user-plus"></i>
+            </button>
+        </form>
 
-    <a href="/login">
-        Already have an account? Login
-    </a>
-
-</body>
-</html>
+        <p class="auth-footer">
+            Already have an account? <a href="{{ url_for('login') }}">Sign in</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

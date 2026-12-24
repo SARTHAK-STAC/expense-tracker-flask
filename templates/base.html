@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1120">
+    <title>{% block title %}{{ app_name }} · {{ app_tagline }}{% endblock %}</title>
+
+    <script>
+        window.APP_CURRENCY_SYMBOL = {{ currency_symbol | tojson }};
+        window.APP_CURRENCY_CODE = {{ currency_code | tojson }};
+        (function() {
+            try {
+                var saved = localStorage.getItem('fp-theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+            } catch (e) {}
+        })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+{% if current_user %}
+<div class="app-shell">
+    <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+        <div class="sidebar-header">
+            <a href="{{ url_for('home') }}" class="brand">
+                <span class="brand-icon"><i class="fa-solid fa-chart-line"></i></span>
+                <span class="brand-text">
+                    <strong>{{ app_name }}</strong>
+                    <small>{{ app_tagline }}</small>
+                </span>
+            </a>
+            <button type="button" class="icon-btn mobile-only" id="closeSidebarBtn" aria-label="Close navigation">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <nav class="sidebar-nav">
+            <span class="nav-group-label">Overview</span>
+            <a href="{{ url_for('home') }}" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">
+                <i class="fa-solid fa-house fa-fw"></i>
+                <span>Dashboard</span>
+            </a>
+            <a href="{{ url_for('transactions_page') }}" class="nav-item {% if active_page == 'transactions' %}active{% endif %}">
+                <i class="fa-solid fa-arrow-right-arrow-left fa-fw"></i>
+                <span>Transactions</span>
+            </a>
+
+            <span class="nav-group-label">Cashflow</span>
+            <a href="{{ url_for('transactions_page', type='Income') }}" class="nav-item {% if active_page == 'income' %}active{% endif %}">
+                <i class="fa-solid fa-arrow-trend-up fa-fw"></i>
+                <span>Income</span>
+            </a>
+            <a href="{{ url_for('transactions_page', type='Expense') }}" class="nav-item {% if active_page == 'expenses' %}active{% endif %}">
+                <i class="fa-solid fa-arrow-trend-down fa-fw"></i>
+                <span>Expenses</span>
+            </a>
+            <a href="{{ url_for('recurring_page') }}" class="nav-item {% if active_page == 'recurring' %}active{% endif %}">
+                <i class="fa-solid fa-rotate fa-fw"></i>
+                <span>Recurring payments</span>
+            </a>
+
+            <span class="nav-group-label">Planning</span>
+            <a href="{{ url_for('budgets_page') }}" class="nav-item {% if active_page == 'budgets' %}active{% endif %}">
+                <i class="fa-solid fa-sliders fa-fw"></i>
+                <span>Budgets</span>
+            </a>
+            <a href="{{ url_for('goals_page') }}" class="nav-item {% if active_page == 'goals' %}active{% endif %}">
+                <i class="fa-solid fa-bullseye fa-fw"></i>
+                <span>Financial goals</span>
+            </a>
+            <a href="{{ url_for('calendar_page') }}" class="nav-item {% if active_page == 'calendar' %}active{% endif %}">
+                <i class="fa-solid fa-calendar-days fa-fw"></i>
+                <span>Financial calendar</span>
+            </a>
+
+            <span class="nav-group-label">Wealth</span>
+            <a href="{{ url_for('wealth_page') }}" class="nav-item {% if active_page == 'wealth' %}active{% endif %}">
+                <i class="fa-solid fa-chart-line fa-fw"></i>
+                <span>Portfolios</span>
+            </a>
+            <a href="{{ url_for('wealth_transactions_page') }}" class="nav-item {% if active_page == 'wealth_ledger' %}active{% endif %}">
+                <i class="fa-solid fa-book fa-fw"></i>
+                <span>Investment ledger</span>
+            </a>
+            <a href="{{ url_for('fixed_deposits_page') }}" class="nav-item {% if active_page == 'wealth_fd' %}active{% endif %}">
+                <i class="fa-solid fa-piggy-bank fa-fw"></i>
+                <span>Fixed deposits</span>
+            </a>
+            <a href="{{ url_for('bonds_page') }}" class="nav-item {% if active_page == 'wealth_bonds' %}active{% endif %}">
+                <i class="fa-solid fa-certificate fa-fw"></i>
+                <span>Bonds &amp; SGBs</span>
+            </a>
+            <a href="{{ url_for('net_worth_page') }}" class="nav-item {% if active_page == 'net_worth' %}active{% endif %}">
+                <i class="fa-solid fa-landmark fa-fw"></i>
+                <span>Net worth</span>
+            </a>
+            <a href="{{ url_for('net_worth_page') }}#assets" class="nav-item">
+                <i class="fa-solid fa-vault fa-fw"></i>
+                <span>Assets</span>
+            </a>
+            <a href="{{ url_for('net_worth_page') }}#liabilities" class="nav-item">
+                <i class="fa-solid fa-credit-card fa-fw"></i>
+                <span>Liabilities</span>
+            </a>
+
+            <span class="nav-group-label">Intelligence</span>
+            <a href="{{ url_for('intelligence_overview_page') }}" class="nav-item {% if active_page == 'intelligence' %}active{% endif %}">
+                <i class="fa-solid fa-brain fa-fw"></i>
+                <span>AI Command Center</span>
+            </a>
+            <a href="{{ url_for('intelligence_forecasts_page') }}" class="nav-item {% if active_page == 'forecasts' %}active{% endif %}">
+                <i class="fa-solid fa-compass fa-fw"></i>
+                <span>Forecasts</span>
+            </a>
+            <a href="{{ url_for('intelligence_monthly_report_page') }}" class="nav-item {% if active_page == 'ai_report' %}active{% endif %}">
+                <i class="fa-solid fa-file-lines fa-fw"></i>
+                <span>AI Monthly Report</span>
+            </a>
+            <a href="{{ url_for('insights_page') }}" class="nav-item {% if active_page == 'insights' %}active{% endif %}">
+                <i class="fa-solid fa-wand-magic-sparkles fa-fw"></i>
+                <span>Financial insights</span>
+            </a>
+            <a href="{{ url_for('analytics_page') }}" class="nav-item {% if active_page == 'analytics' %}active{% endif %}">
+                <i class="fa-solid fa-chart-column fa-fw"></i>
+                <span>Analytics</span>
+            </a>
+            <a href="{{ url_for('reports_page') }}" class="nav-item {% if active_page == 'reports' %}active{% endif %}">
+                <i class="fa-solid fa-file-contract fa-fw"></i>
+                <span>Reports</span>
+            </a>
+
+            <span class="nav-group-label">Account</span>
+            <a href="{{ url_for('profile_page') }}" class="nav-item {% if active_page == 'profile' %}active{% endif %}">
+                <i class="fa-solid fa-user fa-fw"></i>
+                <span>Profile</span>
+            </a>
+            <a href="{{ url_for('settings_page') }}" class="nav-item {% if active_page == 'settings' %}active{% endif %}">
+                <i class="fa-solid fa-gear fa-fw"></i>
+                <span>Settings</span>
+            </a>
+            <a href="{{ url_for('security_page') }}" class="nav-item {% if active_page == 'security' %}active{% endif %}">
+                <i class="fa-solid fa-shield-halved fa-fw"></i>
+                <span>Security</span>
+            </a>
+            <a href="{{ url_for('subscription_page') }}" class="nav-item {% if active_page == 'subscription' %}active{% endif %}">
+                <i class="fa-solid fa-crown fa-fw"></i>
+                <span>Plan · {{ entitlements.plan_name if entitlements else 'Free' }}</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <button type="button" class="theme-toggle-btn" id="themeToggle" aria-label="Toggle dark or light theme">
+                <i class="fa-solid fa-moon" id="themeIcon"></i>
+                <span id="themeLabel">Dark Mode</span>
+            </button>
+
+            <div class="user-card">
+                <div class="user-avatar">{{ (current_user.display_name or current_user.username)[0]|upper }}</div>
+                <div class="user-meta">
+                    <span class="user-name">{{ current_user.display_name or current_user.username }}</span>
+                    <span class="user-role">{{ currency_code }} · {{ entitlements.plan_name if entitlements else 'Free' }} Plan</span>
+                </div>
+                <form action="{{ url_for('logout') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="icon-btn danger-ghost" title="Logout" aria-label="Logout">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </aside>
+
+    <div class="main-area">
+        <header class="mobile-topbar">
+            <button type="button" class="icon-btn" id="openSidebarBtn" aria-label="Open navigation">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+            <a href="{{ url_for('home') }}" class="mobile-brand">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>{{ app_name }}</span>
+            </a>
+            <button type="button" class="icon-btn" id="mobileThemeToggle" aria-label="Toggle theme">
+                <i class="fa-solid fa-circle-half-stroke"></i>
+            </button>
+        </header>
+
+        <main class="content-wrap">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="flash-stack" role="status" aria-live="polite">
+                        {% for category, message in messages %}
+                            <div class="flash flash-{{ category }}">
+                                <i class="fa-solid {% if category == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+                                <span>{{ message }}</span>
+                                <button type="button" class="flash-close" onclick="this.parentElement.remove()" aria-label="Dismiss">&times;</button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <nav class="mobile-bottom-nav" aria-label="Quick Mobile Navigation">
+        <a href="{{ url_for('home') }}" class="bottom-nav-item {% if active_page == 'dashboard' %}active{% endif %}">
+            <i class="fa-solid fa-house"></i>
+            <span>Home</span>
+        </a>
+        <a href="{{ url_for('transactions_page') }}" class="bottom-nav-item {% if active_page in ('transactions', 'income', 'expenses') %}active{% endif %}">
+            <i class="fa-solid fa-arrow-right-arrow-left"></i>
+            <span>Ledger</span>
+        </a>
+        <a href="{{ url_for('budgets_page') }}" class="bottom-nav-item {% if active_page == 'budgets' %}active{% endif %}">
+            <i class="fa-solid fa-sliders"></i>
+            <span>Budgets</span>
+        </a>
+        <a href="{{ url_for('net_worth_page') }}" class="bottom-nav-item {% if active_page == 'net_worth' %}active{% endif %}">
+            <i class="fa-solid fa-landmark"></i>
+            <span>Wealth</span>
+        </a>
+        <a href="{{ url_for('profile_page') }}" class="bottom-nav-item {% if active_page in ('profile', 'settings', 'security', 'subscription') %}active{% endif %}">
+            <i class="fa-solid fa-user"></i>
+            <span>Account</span>
+        </a>
+    </nav>
+</div>
+{% else %}
+    {% block auth_content %}{% endblock %}
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

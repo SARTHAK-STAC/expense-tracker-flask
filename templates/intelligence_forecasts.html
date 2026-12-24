@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Financial Forecasts · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Pro Deterministic Projections</span>
+        <h1>Explainable Financial Forecasts</h1>
+    </div>
+    <div class="header-actions">
+        <a href="{{ url_for('intelligence_overview_page') }}" class="btn btn-secondary">AI Command Center</a>
+        <a href="{{ url_for('intelligence_monthly_report_page') }}" class="btn btn-secondary">Monthly Report</a>
+    </div>
+</div>
+
+<div class="flash flash-warn">
+    <i class="fa-solid fa-circle-info"></i>
+    <span><strong>{{ forecasts.label }}</strong> · Window: {{ forecasts.historical_window }} · {{ forecasts.uncertainty_note }}</span>
+</div>
+
+<section class="kpi-grid">
+    <article class="kpi-card kpi-primary">
+        <div class="kpi-head"><span>Projected Monthly Expense</span><span class="kpi-icon"><i class="fa-solid fa-arrow-trend-down"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(forecasts.monthly_cashflow.projected_expense|float) }}</div>
+        <div class="kpi-foot">Range: {{ fmt_money(forecasts.monthly_cashflow.expense_range_low|float) }} – {{ fmt_money(forecasts.monthly_cashflow.expense_range_high|float) }}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Projected Monthly Income</span><span class="kpi-icon icon-green"><i class="fa-solid fa-arrow-trend-up"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(forecasts.monthly_cashflow.projected_income|float) }}</div>
+        <div class="kpi-foot">Weighted 3-month baseline</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Projected Net Savings</span><span class="kpi-icon icon-indigo"><i class="fa-solid fa-piggy-bank"></i></span></div>
+        <div class="kpi-value">{{ fmt_money(forecasts.monthly_cashflow.projected_savings|float) }}</div>
+        <div class="kpi-foot">Est. Savings Rate: {{ forecasts.monthly_cashflow.projected_savings_rate_pct }}%</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Confidence Flag</span><span class="kpi-icon"><i class="fa-solid fa-shield-halved"></i></span></div>
+        <div class="kpi-value" style="font-size:1.1rem">{{ 'Low Sample' if forecasts.insufficient_data else 'Multi-Month' }}</div>
+        <div class="kpi-foot">{{ forecasts.historical_window }}</div>
+    </article>
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header"><h2>Budget Utilization Pace (EOM Estimate)</h2></div>
+        {% if forecasts.budget_utilization %}
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead><tr><th>Category</th><th class="num">Actual MTD</th><th class="num">Limit</th><th class="num">Projected EOM</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for bf in forecasts.budget_utilization %}
+                    <tr>
+                        <td data-label="Category"><strong>{{ bf.category }}</strong></td>
+                        <td data-label="Actual MTD" class="num">{{ fmt_money(bf.actual_mtd|float) }}</td>
+                        <td data-label="Limit" class="num">{{ fmt_money(bf.limit|float) }}</td>
+                        <td data-label="Projected EOM" class="num"><strong>{{ fmt_money(bf.projected_eom_spend|float) }}</strong> ({{ bf.projected_utilization_pct }}%)</td>
+                        <td data-label="Status">
+                            <span class="pill {% if bf.will_exceed %}pill-warn{% else %}pill-success{% endif %}">{{ 'Pace Over Limit' if bf.will_exceed else 'On Track' }}</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state compact"><p>No monthly budgets configured for {{ context.reporting_month }}.</p></div>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-header"><h2>Goal Completion Estimates</h2></div>
+        {% if forecasts.goal_completion %}
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead><tr><th>Goal</th><th class="num">Remaining</th><th class="num">Est. Months</th><th>Target Date</th></tr></thead>
+                <tbody>
+                    {% for gf in forecasts.goal_completion %}
+                    <tr>
+                        <td data-label="Goal"><strong>{{ gf.title }}</strong><div class="muted">{{ gf.note }}</div></td>
+                        <td data-label="Remaining" class="num">{{ fmt_money(gf.remaining|float) }}</td>
+                        <td data-label="Est. Months" class="num">{% if gf.estimated_months is not none %}{{ gf.estimated_months }} mo{% else %}N/A{% endif %}</td>
+                        <td data-label="Target">{{ gf.target_date }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state compact"><p>No savings goals created yet.</p></div>
+        {% endif %}
+    </article>
+</section>
+
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header"><h2>12-Month Net Worth Scenarios (Estimates Only)</h2></div>
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead><tr><th>Scenario</th><th class="num">Projected 12M Net Worth</th></tr></thead>
+                <tbody>
+                    {% for sc in forecasts.net_worth_scenarios_12m %}
+                    <tr>
+                        <td data-label="Scenario">{{ sc.scenario }}</td>
+                        <td data-label="Projected" class="num"><strong>{{ fmt_money(sc.projected_12m_net_worth|float) }}</strong></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header"><h2>Model Assumptions &amp; Methodology</h2></div>
+        <ul class="bullet-list">
+            {% for a in forecasts.assumptions %}
+                <li>{{ a }}</li>
+            {% endfor %}
+        </ul>
+    </article>
+</section>
+{% endblock %}

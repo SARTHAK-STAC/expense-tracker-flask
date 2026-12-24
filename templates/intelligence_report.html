@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}AI Monthly Report · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <span class="eyebrow">Period Statement &amp; Intelligence</span>
+        <h1>Monthly Financial Report ({{ selected_month }})</h1>
+    </div>
+    <div class="header-actions">
+        <form method="GET" action="{{ url_for('intelligence_monthly_report_page') }}" class="inline-form">
+            <input type="month" name="month" value="{{ selected_month }}" aria-label="Select month">
+            <button type="submit" class="btn btn-secondary">Load Period</button>
+        </form>
+        {% if entitlements and entitlements.is_pro %}
+        <form method="POST" action="{{ url_for('intelligence_monthly_report_detailed') }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="month" value="{{ selected_month }}">
+            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate Pro Executive Brief</button>
+        </form>
+        {% else %}
+        <a href="{{ url_for('subscription_page') }}" class="btn btn-secondary"><i class="fa-solid fa-crown"></i> Unlock Detailed Pro Brief</a>
+        {% endif %}
+    </div>
+</div>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Executive Summary ({{ report.narrative_provider|title }})</h2>
+            <p class="muted">Generated at {{ report.generated_at }}</p>
+        </div>
+    </div>
+    <div class="ai-box">{{ report.narrative }}</div>
+</section>
+
+<section class="kpi-grid">
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Income Summary</span></div>
+        <div class="kpi-value text-green">{{ fmt_money(report.sections.income_summary.total|float) }}</div>
+        <div class="kpi-foot">Prior month: {{ fmt_money(report.sections.income_summary.previous|float) }}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Expense Summary</span></div>
+        <div class="kpi-value text-red">{{ fmt_money(report.sections.expense_summary.total|float) }}</div>
+        <div class="kpi-foot">MoM change: {{ report.sections.spending_changes.mom_pct }}%</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Savings Rate</span></div>
+        <div class="kpi-value">{{ report.sections.savings_rate.rate_pct }}%</div>
+        <div class="kpi-foot">Net Savings: {{ fmt_money(report.sections.savings_rate.net_savings|float) }}</div>
+    </article>
+    <article class="kpi-card">
+        <div class="kpi-head"><span>Investment Income</span></div>
+        <div class="kpi-value">{{ fmt_money(report.sections.investment_income.total|float) }}</div>
+        <div class="kpi-foot">TDS: {{ fmt_money(report.sections.investment_income.tds_recorded|float) }} · Portfolio: {{ fmt_money(report.sections.portfolio_performance.total_portfolio_value|float) }}</div>
+    </article>
+</section>
+
+{% if report.is_pro %}
+<section class="grid-2">
+    <article class="panel">
+        <div class="panel-header"><h2>Spending Breakdown &amp; Budget Performance</h2></div>
+        <p class="muted">Budget utilization: {{ report.sections.budget_performance.overall_pct }}% ({{ report.sections.budget_performance.exceeded_count }} exceeded)</p>
+        <p class="muted">Recurring monthly commitment: {{ fmt_money(report.sections.recurring_payments.monthly_expense_commitment|float) }}</p>
+        <div class="table-wrap">
+            <table class="responsive-table">
+                <thead><tr><th>Category</th><th class="num">Spent</th><th class="num">MoM Delta</th></tr></thead>
+                <tbody>
+                    {% for c in report.sections.spending_changes.categories %}
+                    <tr>
+                        <td data-label="Category"><strong>{{ c.category }}</strong></td>
+                        <td data-label="Spent" class="num">{{ fmt_money(c.current|float) }}</td>
+                        <td data-label="Delta" class="num">{{ fmt_money(c.delta|float) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header"><h2>Net Worth, Goals &amp; Budgeting Suggestions</h2></div>
+        <p class="muted">Net Worth: <strong>{{ fmt_money(report.sections.net_worth_changes.net_worth|float) }}</strong> · Goals: {{ report.sections.financial_goals.overall_pct }}% funded</p>
+        <ul class="bullet-list">
+            {% for sug in report.sections.general_budgeting_suggestions %}
+                <li>{{ sug }}</li>
+            {% endfor %}
+        </ul>
+        {% if report.sections.important_observations %}
+        <div class="divider"></div>
+        <h3>Important Observations</h3>
+        <ul class="bullet-list">
+            {% for obs in report.sections.important_observations[:5] %}
+                <li><strong>{{ obs.title }}:</strong> {{ obs.summary }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </article>
+</section>
+{% else %}
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Basic Observations &amp; Budgeting Tips</h2>
+            <p class="muted">Upgrade to Pro for detailed multi-section AI executive reports, full category deltas, and forecast scenarios.</p>
+        </div>
+    </div>
+    <ul class="bullet-list">
+        {% for sug in report.sections.general_budgeting_suggestions %}
+            <li>{{ sug }}</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+{% endblock %}
