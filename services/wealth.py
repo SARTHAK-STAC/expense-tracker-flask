@@ -7,6 +7,7 @@ from models import (
     AssetValuation,
     BondDetails,
     CorporateAction,
+    ExternalPosition,
     FinancialInstrument,
     FixedDepositDetails,
     InvestmentAsset,
@@ -690,7 +691,20 @@ def compute_holding_position(
         units_held = ZERO
         cost_basis = ZERO
 
-    avg_cost = q_units(cost_basis / units_held) if units_held > ZERO else ZERO
+    # Synced provider holdings without fabricated ledger transactions use synced snapshot quantities/basis
+    is_synced_snapshot = bool(getattr(asset, "source_provider", None)) and not asset_txns
+    if is_synced_snapshot:
+        units_held = q_units(max(ZERO, to_decimal(asset.external_units)))
+        avg_cost = q_units(max(ZERO, to_decimal(asset.external_avg_price)))
+        if asset.external_invested_amount is not None:
+            cost_basis = q_money(max(ZERO, to_decimal(asset.external_invested_amount)))
+        else:
+            cost_basis = q_money(units_held * avg_cost)
+        if avg_cost == ZERO and units_held > ZERO and cost_basis > ZERO:
+            avg_cost = q_units(cost_basis / units_held)
+        total_bought_capital = cost_basis
+    else:
+        avg_cost = q_units(cost_basis / units_held) if units_held > ZERO else ZERO
     open_lots_count = sum(1 for l in lots if l["remaining"] > Decimal("0.000001"))
 
     fd_metrics = compute_fd_metrics(fd_details, as_of_date=ref_dt) if fd_details else None
@@ -743,6 +757,27 @@ def compute_holding_position(
         if units_held > ZERO and unit_price is not None:
             current_value = q_money(units_held * unit_price)
             unrealized_gain = q_money(current_value - cost_basis)
+        elif (
+            is_synced_snapshot
+            and units_held > ZERO
+            and getattr(asset, "external_market_value", None) is not None
+        ):
+            current_value = q_money(to_decimal(asset.external_market_value))
+            unit_price = q_units(current_value / units_held)
+            if getattr(asset, "external_pnl", None) is not None:
+                unrealized_gain = q_money(to_decimal(asset.external_pnl))
+            else:
+                unrealized_gain = q_money(current_value - cost_basis)
+            price_info = {
+                "price": unit_price,
+                "source": f"{(asset.source_provider or 'Provider').title()} Snapshot",
+                "as_of": asset.last_synced_at or asset.created_at,
+                "currency": asset.currency,
+                "is_stale": False,
+                "is_manual": False,
+                "status_label": "Provider Valuation",
+                "history": [],
+            }
         elif units_held == ZERO:
             current_value = ZERO
             unrealized_gain = ZERO
@@ -778,6 +813,10 @@ def compute_holding_position(
         "asset_type": asset.asset_type,
         "exchange": asset.exchange,
         "currency": asset.currency,
+        "source_provider": getattr(asset, "source_provider", None),
+        "external_security_id": getattr(asset, "external_security_id", None),
+        "isin": getattr(asset, "isin", None),
+        "last_synced_at": getattr(asset, "last_synced_at", None),
         "units": q_units(units_held),
         "avg_cost": q_money(avg_cost),
         "cost_basis": q_money(cost_basis),
@@ -1118,9 +1157,11 @@ def compute_wealth_dashboard(
 
     portfolio_summaries = []
     inv_val_by_port = defaultdict(Decimal)
+    cost_basis_by_port = defaultdict(Decimal)
     unpriced_by_port = defaultdict(int)
     stale_by_port = defaultdict(int)
     for h in holdings:
+        cost_basis_by_port[h["portfolio_id"]] += _in_user_currency(h["cost_basis"], h["currency"])
         if h["current_value"] is not None:
             inv_val_by_port[h["portfolio_id"]] += _in_user_currency(h["current_value"], h["currency"])
         elif h["units"] > ZERO:
@@ -1130,6 +1171,7 @@ def compute_wealth_dashboard(
 
     for port in portfolios:
         inv_u = q_money(inv_val_by_port[port.id])
+        basis_u = q_money(cost_basis_by_port[port.id])
         raw_cash = max(ZERO, raw_cash_by_port[port.id])
         cash_u, fx_used = _in_user_currency_amt(raw_cash, port.base_currency)
         if fx_used:
@@ -1140,13 +1182,22 @@ def compute_wealth_dashboard(
                 "id": port.id,
                 "name": port.name,
                 "currency": port.base_currency,
+                "source_provider": getattr(port, "source_provider", None),
                 "investments_value": float(inv_u),
+                "cost_basis_value": float(basis_u),
                 "cash_balance": float(cash_u),
                 "total_value": float(q_money(inv_u + cash_u)),
                 "unpriced_count": unpriced_by_port[port.id],
                 "stale_count": stale_by_port[port.id],
             }
         )
+
+    pos_query = ExternalPosition.query.filter_by(user_id=user_id)
+    if selected_portfolio is not None:
+        pos_query = pos_query.filter_by(portfolio_id=selected_portfolio.id)
+    external_positions = pos_query.order_by(
+        ExternalPosition.is_active.desc(), ExternalPosition.symbol.asc()
+    ).all()
 
     fx_disclaimer = (
         f"Multi-currency figures converted to {user_currency} using static reference FX rates (estimated, not live market FX)."
@@ -1159,6 +1210,8 @@ def compute_wealth_dashboard(
         "portfolio_summaries": portfolio_summaries,
         "selected_portfolio": selected_portfolio,
         "holdings": holdings,
+        "external_positions": external_positions,
+        "imported_holdings_count": sum(1 for h in holdings if h.get("source_provider") == "indmoney"),
         "ledger": list(reversed(filtered_ledger)),
         "incomes": active_incomes,
         "valuations": list(reversed(valuations)),

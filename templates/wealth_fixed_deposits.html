@@ -13,6 +13,11 @@
     </div>
 </div>
 
+<div class="flash flash-info">
+    <i class="fa-solid fa-circle-info"></i>
+    <span>Fixed Deposits are manually tracked using your bank terms and never fabricated or inferred from INDmoney equity APIs.</span>
+</div>
+
 {% set ns = namespace(active_principal=0, active_value=0, active_accrued=0, total_tds=0, active_count=0) %}
 {% for h in fd_holdings %}
     {% if h.fd_metrics.status != 'Prematurely Closed' %}
@@ -78,16 +83,16 @@
                         <strong>{{ h.name }}</strong>
                         <div class="muted">{{ fd.payout_type|replace('_', '-')|title }} · {{ h.symbol }}</div>
                     </td>
-                    <td data-label="Principal" class="num">{{ fmt_money(fd.principal) }}</td>
+                    <td data-label="Principal" class="num">{{ fmt_money(fd.principal, code=h.currency) }}</td>
                     <td data-label="Rate" class="num">
                         <strong>{{ fd.interest_rate }}% p.a.</strong>
                         <div class="muted">{{ fd.compounding_frequency|title }}</div>
                     </td>
-                    <td data-label="Accrued" class="num text-green">+{{ fmt_money(fd.accrued_interest) }}</td>
-                    <td data-label="Current Value" class="num"><strong>{{ fmt_money(fd.current_value) }}</strong></td>
+                    <td data-label="Accrued" class="num text-green">+{{ fmt_money(fd.accrued_interest, code=h.currency) }}</td>
+                    <td data-label="Current Value" class="num"><strong>{{ fmt_money(fd.current_value, code=h.currency) }}</strong></td>
                     <td data-label="Maturity Value" class="num">
-                        {{ fmt_money(fd.projected_maturity_value) }}
-                        {% if fd.tds_deducted > 0 %}<div class="muted">TDS: {{ fmt_money(fd.tds_deducted) }}</div>{% endif %}
+                        {{ fmt_money(fd.projected_maturity_value, code=h.currency) }}
+                        {% if fd.tds_deducted > 0 %}<div class="muted">TDS: {{ fmt_money(fd.tds_deducted, code=h.currency) }}</div>{% endif %}
                     </td>
                     <td data-label="Status">
                         <span class="pill {% if fd.status == 'Active' %}pill-success{% elif fd.status == 'Matured' %}pill-indigo{% else %}pill-warn{% endif %}">{{ fd.status }}</span>

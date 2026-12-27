@@ -152,12 +152,18 @@ def login_required(view):
 
 
 def _get_cached_entitlements(user_id: int) -> dict:
+    flag_state = current_app.config.get("PRO_ANALYSIS_FREE", False)
     cached = getattr(g, "current_entitlements", None)
-    if cached is not None and getattr(g, "_entitlement_user_id", None) == user_id:
+    if (
+        cached is not None
+        and getattr(g, "_entitlement_user_id", None) == user_id
+        and getattr(g, "_entitlement_analysis_flag", None) == flag_state
+    ):
         return cached
-    ent = get_user_entitlements(user_id)
+    ent = get_user_entitlements(user_id, config=current_app.config)
     g.current_entitlements = ent
     g._entitlement_user_id = user_id
+    g._entitlement_analysis_flag = flag_state
     return ent
 
 
@@ -364,8 +370,8 @@ def register_routes(app):
         currency_symbol = get_currency_symbol(currency_code)
         entitlements = _get_cached_entitlements(user.id) if user else None
 
-        def fmt_money(val, decimals=2):
-            return format_currency(val, code=currency_code, decimals=decimals)
+        def fmt_money(val, decimals=2, code=None):
+            return format_currency(val, code=code or currency_code, decimals=decimals)
 
         return {
             "csrf_token": _get_csrf_token,
@@ -793,14 +799,47 @@ def register_routes(app):
     @login_required
     def transactions_page():
         user_id = session["user_id"]
-        transactions, filters = _filter_and_sort_transactions(user_id, request.args)
+        all_transactions, filters = _filter_and_sort_transactions(user_id, request.args)
         categories, color_map, custom_categories = get_user_categories(user_id)
 
         filtered_income = round(
-            sum(t.amount for t in transactions if t.type == "Income"), 2
+            sum(t.amount for t in all_transactions if t.type == "Income"), 2
         )
         filtered_expense = round(
-            sum(t.amount for t in transactions if t.type == "Expense"), 2
+            sum(t.amount for t in all_transactions if t.type == "Expense"), 2
+        )
+
+        per_page = 50
+        raw_page = (request.args.get("page") or "1").strip()
+        page = int(raw_page) if raw_page.isdigit() and int(raw_page) >= 1 else 1
+        total_count = len(all_transactions)
+        total_pages = max(1, math.ceil(total_count / per_page))
+        page = min(page, total_pages)
+        start_idx = (page - 1) * per_page
+        transactions = all_transactions[start_idx : start_idx + per_page]
+
+        pagination = {
+            "page": page,
+            "per_page": per_page,
+            "total_count": total_count,
+            "total_pages": total_pages,
+            "has_prev": page > 1,
+            "has_next": page < total_pages,
+            "start_item": start_idx + 1 if total_count else 0,
+            "end_item": min(start_idx + len(transactions), total_count),
+        }
+        has_active_filters = any(
+            filters.get(k)
+            for k in (
+                "search",
+                "category",
+                "type",
+                "payment_method",
+                "start_date",
+                "end_date",
+                "min_amount",
+                "max_amount",
+            )
         )
 
         active_nav = "transactions"
@@ -813,6 +852,8 @@ def register_routes(app):
             "transactions.html",
             active_page=active_nav,
             transactions=transactions,
+            pagination=pagination,
+            has_active_filters=has_active_filters,
             filters=filters,
             categories=categories,
             color_map=color_map,

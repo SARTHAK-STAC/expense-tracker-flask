@@ -446,11 +446,18 @@ def generate_monthly_ai_report(
     narrative_provider = "deterministic"
     warnings = []
     is_pro = bool(entitlements and entitlements.get("is_pro"))
+    pro_analysis_unlocked = bool(
+        entitlements
+        and (
+            is_pro
+            or "pro_detailed_reports" in entitlements.get("features", set())
+        )
+    )
     active_provider = provider or get_configured_ai_provider()
 
     if (
         include_narrative
-        and is_pro
+        and pro_analysis_unlocked
         and active_provider.name != "deterministic"
         and active_provider.is_configured()
     ):
@@ -484,6 +491,7 @@ def generate_monthly_ai_report(
         "currency": context["currency"],
         "currency_symbol": sym,
         "is_pro": is_pro,
+        "pro_analysis_unlocked": pro_analysis_unlocked,
         "sections": {
             "income_summary": {"total": cf["income"], "previous": cf["previous_month"]["income"]},
             "expense_summary": {"total": cf["expense"], "previous": cf["previous_month"]["expense"], "top_categories": cf["categories"][:6]},

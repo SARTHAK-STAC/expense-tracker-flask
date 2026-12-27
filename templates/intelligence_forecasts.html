@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-header">
     <div>
-        <span class="eyebrow">Pro Deterministic Projections</span>
+        <span class="eyebrow">{{ 'Explainable Financial Projections' if (entitlements and entitlements.pro_analysis_free and not entitlements.is_pro) else 'Pro Deterministic Projections' }}</span>
         <h1>Explainable Financial Forecasts</h1>
     </div>
     <div class="header-actions">

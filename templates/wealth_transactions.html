@@ -10,6 +10,11 @@
     <a href="{{ url_for('wealth_page', portfolio_id=selected_portfolio_id) }}" class="btn btn-secondary">&larr; Back to Portfolios</a>
 </div>
 
+<div class="flash flash-info">
+    <i class="fa-solid fa-circle-info"></i>
+    <span>INDmoney holdings &amp; positions sync snapshot balances without inventing historical BUY/SELL ledger transactions. Manual ledger entries remain fully preserved.</span>
+</div>
+
 <section class="panel">
     <form method="GET" action="{{ url_for('wealth_transactions_page') }}" class="form-grid">
         <div class="field">
@@ -73,6 +78,7 @@
             <tbody>
                 {% for t in ledger %}
                 {% set asset_obj = asset_map.get(t.asset_id) %}
+                {% set txn_cur = asset_obj.currency if asset_obj else portfolio_currency_map.get(t.portfolio_id, currency_code) %}
                 {% set charges = (t.fees or 0) + (t.taxes or 0) %}
                 {% set gross = (t.units or 0) * (t.price_per_unit or 0) %}
                 <tr>
@@ -84,9 +90,9 @@
                     </td>
                     <td data-label="Asset"><strong>{{ asset_obj.symbol if asset_obj else 'Portfolio Cash' }}</strong></td>
                     <td data-label="Units" class="num">{{ "{:,.4f}".format(t.units) }}</td>
-                    <td data-label="Price" class="num">{{ fmt_money(t.price_per_unit) }}</td>
-                    <td data-label="Fees + Taxes" class="num">{{ fmt_money(charges) }}</td>
-                    <td data-label="Net Value" class="num"><strong>{{ fmt_money(gross + charges if t.txn_type == 'BUY' else gross - charges) }}</strong></td>
+                    <td data-label="Price" class="num">{{ fmt_money(t.price_per_unit, code=txn_cur) }}</td>
+                    <td data-label="Fees + Taxes" class="num">{{ fmt_money(charges, code=txn_cur) }}</td>
+                    <td data-label="Net Value" class="num"><strong>{{ fmt_money(gross + charges if t.txn_type == 'BUY' else gross - charges, code=txn_cur) }}</strong></td>
                     <td data-label="Notes">
                         {{ t.notes or '—' }}
                         {% if t.correction_reason %}<div class="muted">Reason: {{ t.correction_reason }}</div>{% endif %}
@@ -136,10 +142,10 @@
                     <td data-label="Date">{{ inc.income_date }}</td>
                     <td data-label="Type"><span class="pill pill-success">{{ inc.income_type }}</span></td>
                     <td data-label="Asset"><strong>{{ ia.symbol if ia else ('#' ~ inc.asset_id) }}</strong></td>
-                    <td data-label="Gross" class="num">{{ fmt_money(inc.gross_amount) }}</td>
-                    <td data-label="TDS" class="num">{{ fmt_money(inc.tds_amount) }}</td>
-                    <td data-label="Charges" class="num">{{ fmt_money(inc.other_charges) }}</td>
-                    <td data-label="Net" class="num"><strong>{{ fmt_money(inc.net_amount) }}</strong></td>
+                    <td data-label="Gross" class="num">{{ fmt_money(inc.gross_amount, code=inc.currency) }}</td>
+                    <td data-label="TDS" class="num">{{ fmt_money(inc.tds_amount, code=inc.currency) }}</td>
+                    <td data-label="Charges" class="num">{{ fmt_money(inc.other_charges, code=inc.currency) }}</td>
+                    <td data-label="Net" class="num"><strong>{{ fmt_money(inc.net_amount, code=inc.currency) }}</strong></td>
                 </tr>
                 {% endfor %}
             </tbody>

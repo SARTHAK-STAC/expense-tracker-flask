@@ -199,7 +199,8 @@
             </div>
         {% endif %}
 
-        {% if insights.ai_configured and entitlements and entitlements.is_pro %}
+        {% set can_pro_insights = entitlements and (entitlements.is_pro or 'pro_ai_insights' in entitlements.features) %}
+        {% if insights.ai_configured and can_pro_insights %}
             <form action="{{ url_for('generate_ai_summary') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-primary">
@@ -207,7 +208,7 @@
                     <span>Generate AI Advisor Brief</span>
                 </button>
             </form>
-        {% elif not (entitlements and entitlements.is_pro) %}
+        {% elif not can_pro_insights %}
             <a href="{{ url_for('subscription_page') }}" class="btn btn-secondary btn-sm">
                 <i class="fa-solid fa-crown"></i>
                 <span>AI Advisor requires Pro Plan</span>

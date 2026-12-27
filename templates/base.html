@@ -124,7 +124,7 @@
             <a href="{{ url_for('intelligence_forecasts_page') }}" class="nav-item {% if active_page == 'forecasts' %}active{% endif %}" title="Forecasts">
                 <i class="fa-solid fa-compass fa-fw"></i>
                 <span>Forecasts</span>
-                <em class="nav-badge-pro">Pro</em>
+                {% if not (entitlements and (entitlements.is_pro or 'pro_forecasts' in entitlements.features)) %}<em class="nav-badge-pro">Pro</em>{% endif %}
             </a>
             <a href="{{ url_for('intelligence_monthly_report_page') }}" class="nav-item {% if active_page == 'ai_report' %}active{% endif %}" title="AI Monthly Report">
                 <i class="fa-solid fa-file-lines fa-fw"></i>

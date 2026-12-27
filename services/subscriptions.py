@@ -14,6 +14,16 @@ FREE_FEATURES = {
     "ai_assistant_limited",
 }
 
+PRO_ANALYSIS_FEATURES = frozenset(
+    {
+        "pro_ai_insights",
+        "pro_forecasts",
+        "pro_detailed_reports",
+        "pro_investment_analytics",
+        "pro_enhanced_intelligence",
+    }
+)
+
 PRO_FEATURES = FREE_FEATURES | {
     "pro_ai_insights",
     "pro_ai_assistant",
@@ -25,6 +35,22 @@ PRO_FEATURES = FREE_FEATURES | {
     "pro_wealth_ai",
     "pro_wealth_extended_reports",
 }
+
+
+def is_pro_analysis_free(config: dict | None = None) -> bool:
+    """Return True when the reversible PRO_ANALYSIS_FREE flag unlocks Pro Analysis."""
+    if config is not None:
+        raw = config.get("PRO_ANALYSIS_FREE", False)
+    else:
+        try:
+            from flask import current_app
+
+            raw = current_app.config.get("PRO_ANALYSIS_FREE", False)
+        except RuntimeError:
+            raw = False
+    if isinstance(raw, bool):
+        return raw
+    return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
 
 def _now_utc() -> datetime:
@@ -94,7 +120,7 @@ def get_or_create_subscription(user_id: int) -> Subscription:
     return sub
 
 
-def get_user_entitlements(user_id: int) -> dict:
+def get_user_entitlements(user_id: int, config: dict | None = None) -> dict:
     """Compute effective plan and server-side feature entitlements."""
     sub = get_or_create_subscription(user_id)
     effective_code = (
@@ -112,6 +138,12 @@ def get_user_entitlements(user_id: int) -> dict:
         plan_features = PRO_FEATURES if effective_code == "pro" else FREE_FEATURES
         plan_name = "Pro" if effective_code == "pro" else "Free"
 
+    analysis_free = is_pro_analysis_free(config=config)
+    effective_features = set(plan_features)
+    if analysis_free:
+        # Unlock only Pro Analysis features; leave subscription status and other Pro features intact
+        effective_features |= PRO_ANALYSIS_FEATURES
+
     return {
         "subscription": sub,
         "plan_code": effective_code,
@@ -121,12 +153,14 @@ def get_user_entitlements(user_id: int) -> dict:
         "ends_at": sub.ends_at,
         "provider": sub.provider,
         "is_pro": effective_code == "pro",
-        "features": plan_features,
+        "pro_analysis_free": analysis_free,
+        "can_use_pro_analysis": (effective_code == "pro") or analysis_free,
+        "features": effective_features,
     }
 
 
-def has_entitlement(user_id: int, feature_code: str) -> bool:
-    ent = get_user_entitlements(user_id)
+def has_entitlement(user_id: int, feature_code: str, config: dict | None = None) -> bool:
+    ent = get_user_entitlements(user_id, config=config)
     return feature_code in ent["features"]
 
 

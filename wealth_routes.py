@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from flask import (
     abort,
+    current_app,
     flash,
     g,
     jsonify,
@@ -35,6 +36,14 @@ from models import (
 )
 from services.analytics import parse_date_safe
 from services.currency import SUPPORTED_CURRENCIES
+from services.indstocks_client import INDstocksError
+from services.indstocks_sync import (
+    disconnect_indmoney,
+    generate_indmoney_token,
+    get_indmoney_status_summary,
+    save_indmoney_credentials,
+    sync_indmoney_portfolio,
+)
 from services.market_data import MarketDataService
 from services.net_worth import upsert_current_snapshot
 from services.wealth import (
@@ -60,7 +69,7 @@ def register_wealth_routes(app, login_required, require_entitlement):
 
     def _get_or_create_default_portfolio(user_id: int, currency: str) -> Portfolio:
         existing = (
-            Portfolio.query.filter_by(user_id=user_id)
+            Portfolio.query.filter_by(user_id=user_id, source_provider=None)
             .order_by(Portfolio.id.asc())
             .first()
         )
@@ -127,6 +136,9 @@ def register_wealth_routes(app, login_required, require_entitlement):
             .order_by(InvestmentLot.acquired_date.asc())
             .all()
         )
+        indmoney_status = get_indmoney_status_summary(
+            user_id, config=current_app.config
+        )
         return render_template(
             "wealth.html",
             active_page="wealth",
@@ -134,6 +146,7 @@ def register_wealth_routes(app, login_required, require_entitlement):
             visible_holdings=visible_holdings,
             open_lots=open_lots,
             asset_map=asset_map,
+            indmoney_status=indmoney_status,
             asset_types=INVESTMENT_ASSET_TYPES,
             txn_types=INVESTMENT_TXN_TYPES,
             cost_basis_methods=COST_BASIS_METHODS,
@@ -227,9 +240,9 @@ def register_wealth_routes(app, login_required, require_entitlement):
         )
 
         if InvestmentAsset.query.filter_by(
-            portfolio_id=portfolio.id, symbol=symbol
+            portfolio_id=portfolio.id, symbol=symbol, source_provider=None
         ).first() or InvestmentAsset.query.filter_by(
-            portfolio_id=portfolio.id, instrument_id=canonical_inst.id
+            portfolio_id=portfolio.id, instrument_id=canonical_inst.id, source_provider=None
         ).first():
             flash(
                 f"Asset '{symbol}' already exists in '{portfolio.name}'. Record a transaction on the existing holding instead.",
@@ -395,6 +408,7 @@ def register_wealth_routes(app, login_required, require_entitlement):
             .all()
         )
         asset_map = {a.id: a for a in all_assets}
+        portfolio_currency_map = {p.id: p.base_currency for p in dash["portfolios"]}
 
         return render_template(
             "wealth_transactions.html",
@@ -403,6 +417,7 @@ def register_wealth_routes(app, login_required, require_entitlement):
             ledger=ledger,
             all_assets=all_assets,
             asset_map=asset_map,
+            portfolio_currency_map=portfolio_currency_map,
             txn_types=INVESTMENT_TXN_TYPES,
             selected_portfolio_id=portfolio_id,
             selected_asset_id=asset_id,
@@ -1069,11 +1084,11 @@ def register_wealth_routes(app, login_required, require_entitlement):
             data_source="RBI Reference / Manual",
         )
 
-        # Prevent duplicate canonical holding (e.g., SGB)
+        # Prevent duplicate canonical holding (e.g., SGB) among manual holdings
         if InvestmentAsset.query.filter_by(
-            portfolio_id=port.id, symbol=symbol
+            portfolio_id=port.id, symbol=symbol, source_provider=None
         ).first() or InvestmentAsset.query.filter_by(
-            portfolio_id=port.id, instrument_id=inst.id
+            portfolio_id=port.id, instrument_id=inst.id, source_provider=None
         ).first():
             flash(f"Canonical holding '{symbol}' already exists in '{port.name}'.", "error")
             return redirect(url_for("bonds_page"))
@@ -1125,6 +1140,85 @@ def register_wealth_routes(app, login_required, require_entitlement):
         _sync_net_worth_snapshot(user_id, user.currency or "INR")
         flash(f"Added {bond_category} '{symbol}'.", "success")
         return redirect(url_for("bonds_page"))
+
+    # -------------------- INDmoney / INDstocks Read-Only Sync --------------------
+
+    @app.route("/wealth/integrations/indmoney/connect", methods=["POST"])
+    @login_required
+    def indmoney_connect():
+        user = g.current_user
+        token = request.form.get("access_token") or ""
+        client_id = request.form.get("client_id") or ""
+        mpin = request.form.get("mpin") or ""
+        totp_secret = request.form.get("totp_secret") or ""
+        use_env = request.form.get("use_env") == "1"
+
+        try:
+            save_indmoney_credentials(
+                user_id=user.id,
+                access_token=token,
+                client_id=client_id,
+                mpin=mpin,
+                totp_secret=totp_secret,
+                use_env_credentials=use_env,
+                config=current_app.config,
+            )
+            flash(
+                "INDmoney / INDstocks read-only credentials saved securely. Click Sync Now to import holdings and positions.",
+                "success",
+            )
+        except INDstocksError as exc:
+            flash(str(exc), "error")
+        return redirect(url_for("wealth_page"))
+
+    @app.route("/wealth/integrations/indmoney/generate-token", methods=["POST"])
+    @login_required
+    def indmoney_generate_token():
+        user = g.current_user
+        try:
+            generate_indmoney_token(user.id, config=current_app.config)
+            flash(
+                "Generated fresh INDstocks daily access token (valid until 07:00 IST; any previous token was invalidated).",
+                "success",
+            )
+        except INDstocksError as exc:
+            flash(str(exc), "error")
+        return redirect(url_for("wealth_page"))
+
+    @app.route("/wealth/integrations/indmoney/sync", methods=["POST"])
+    @login_required
+    def indmoney_sync():
+        user = g.current_user
+        try:
+            summary = sync_indmoney_portfolio(
+                user_id=user.id,
+                user_currency=user.currency or "INR",
+                config=current_app.config,
+            )
+            funds = summary.get("funds") or {}
+            funds_note = (
+                f", broker funds available ₹{float(funds['available_balance']):,.2f}"
+                if funds.get("available_balance") is not None
+                else ""
+            )
+            flash(
+                f"Synced INDmoney portfolio: {summary['in_holdings_count']} Indian holding(s), "
+                f"{summary['in_positions_count']} position(s), {summary['us_holdings_count']} US holding(s){funds_note}.",
+                "success",
+            )
+        except INDstocksError as exc:
+            flash(str(exc), "error")
+        return redirect(url_for("wealth_page"))
+
+    @app.route("/wealth/integrations/indmoney/disconnect", methods=["POST"])
+    @login_required
+    def indmoney_disconnect():
+        disconnect_indmoney(g.current_user.id)
+        flash(
+            "Disconnected INDmoney and cleared stored credentials. Existing portfolio history and manual holdings remain preserved.",
+            "success",
+        )
+        return redirect(url_for("wealth_page"))
 
     # -------------------- Market Data & Pro Intelligence --------------------
 

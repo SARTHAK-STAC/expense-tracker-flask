@@ -72,43 +72,96 @@
             if (e.key === "Escape") setSidebar(false);
         });
 
-        // Live Smart Category Auto-Suggestion
+        // Live Smart Category Auto-Suggestion + explicit trigger button
         document.querySelectorAll("[data-smart-form]").forEach(function (form) {
             var descInput = form.querySelector("[data-smart-desc]");
             var typeSelect = form.querySelector("[data-smart-type]");
             var catSelect = form.querySelector("[data-smart-cat]");
-            var badge = document.getElementById("smartSuggestBadge");
-            var badgeText = document.getElementById("smartSuggestText");
+            var panel = form.closest(".panel") || document;
+            var badge = panel.querySelector("#smartSuggestBadge") || document.getElementById("smartSuggestBadge");
+            var badgeText = panel.querySelector("#smartSuggestText") || document.getElementById("smartSuggestText");
+            var triggerBtn = panel.querySelector("[data-smart-trigger]");
             var timer = null;
+            var requestSeq = 0;
+            var activeController = null;
 
             if (!descInput || !typeSelect || !catSelect) return;
 
-            function fetchSuggestion() {
+            function clearPendingRequest() {
+                clearTimeout(timer);
+                timer = null;
+                requestSeq += 1;
+                if (activeController) {
+                    try {
+                        activeController.abort();
+                    } catch (e) {}
+                    activeController = null;
+                }
+                if (triggerBtn) triggerBtn.classList.remove("is-loading");
+                return requestSeq;
+            }
+
+            function fetchSuggestion(applySelection) {
+                var seq = clearPendingRequest();
                 var desc = descInput.value.trim();
                 if (desc.length < 3) {
-                    if (badge) badge.hidden = true;
+                    if (applySelection) {
+                        descInput.focus();
+                        if (badge && badgeText) {
+                            badgeText.textContent = "Enter at least 3 characters first";
+                            badge.hidden = false;
+                        }
+                    } else if (badge) {
+                        badge.hidden = true;
+                    }
                     return;
                 }
+
+                if (triggerBtn) triggerBtn.classList.add("is-loading");
+                var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+                activeController = controller;
+
                 var url = "/api/suggest-category?description=" + encodeURIComponent(desc) +
                           "&type=" + encodeURIComponent(typeSelect.value);
+                var fetchOpts = controller ? { signal: controller.signal } : undefined;
 
-                fetch(url)
+                fetch(url, fetchOpts)
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (data) {
+                        if (seq !== requestSeq) return;
                         if (!data || !data.category) return;
                         if (badge && badgeText) {
                             badgeText.textContent = "Suggested: " + data.category + " (" + data.reason + ")";
                             badge.hidden = false;
                         }
+                        if (applySelection) {
+                            var options = Array.prototype.slice.call(catSelect.options || []);
+                            var match = options.find(function (opt) { return opt.value === data.category; });
+                            catSelect.value = match ? match.value : "Auto";
+                        }
                     })
-                    .catch(function () {});
+                    .catch(function (err) {
+                        if (err && err.name === "AbortError") return;
+                    })
+                    .finally(function () {
+                        if (seq === requestSeq) {
+                            activeController = null;
+                            if (triggerBtn) triggerBtn.classList.remove("is-loading");
+                        }
+                    });
             }
 
             descInput.addEventListener("input", function () {
-                clearTimeout(timer);
-                timer = setTimeout(fetchSuggestion, 260);
+                clearPendingRequest();
+                timer = setTimeout(function () { fetchSuggestion(false); }, 260);
             });
-            typeSelect.addEventListener("change", fetchSuggestion);
+            typeSelect.addEventListener("change", function () { fetchSuggestion(false); });
+            if (triggerBtn) {
+                triggerBtn.addEventListener("click", function () { fetchSuggestion(true); });
+            }
+            form.addEventListener("submit", function () {
+                clearPendingRequest();
+            });
         });
 
         // Subtle loading indicator on POST forms to prevent duplicate submits

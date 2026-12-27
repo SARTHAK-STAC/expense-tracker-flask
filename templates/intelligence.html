@@ -13,8 +13,8 @@
             <span>AI Monthly Report</span>
         </a>
         <a href="{{ url_for('intelligence_forecasts_page') }}" class="btn btn-primary">
-            <i class="fa-solid fa-crown"></i>
-            <span>Pro Forecasts</span>
+            <i class="fa-solid {% if entitlements and (entitlements.is_pro or 'pro_forecasts' in entitlements.features) %}fa-compass{% else %}fa-crown{% endif %}"></i>
+            <span>{{ 'Forecasts' if (entitlements and (entitlements.is_pro or 'pro_forecasts' in entitlements.features)) else 'Pro Forecasts' }}</span>
         </a>
     </div>
 </div>

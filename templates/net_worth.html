@@ -9,8 +9,8 @@
     </div>
     <div class="header-actions">
         <a href="{{ url_for('investment_analytics_page') }}" class="btn btn-secondary">
-            <i class="fa-solid fa-crown"></i>
-            <span>Investment Analytics (Pro)</span>
+            <i class="fa-solid {% if entitlements and (entitlements.is_pro or 'pro_investment_analytics' in entitlements.features) %}fa-chart-column{% else %}fa-crown{% endif %}"></i>
+            <span>{{ 'Investment Analytics' if (entitlements and (entitlements.is_pro or 'pro_investment_analytics' in entitlements.features)) else 'Investment Analytics (Pro)' }}</span>
         </a>
         <form action="{{ url_for('record_net_worth_snapshot') }}" method="POST" class="inline-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -96,7 +96,9 @@
             <thead>
                 <tr>
                     <th>Portfolio</th>
+                    <th>Source</th>
                     <th class="num">Investments Value</th>
+                    <th class="num">Cost Basis</th>
                     <th class="num">Portfolio Cash</th>
                     <th class="num">Total</th>
                 </tr>
@@ -105,7 +107,15 @@
                 {% for tp in overview.tracked_portfolios %}
                 <tr>
                     <td data-label="Portfolio"><strong>{{ tp.name }}</strong> ({{ tp.currency }})</td>
+                    <td data-label="Source">
+                        {% if tp.source_provider == 'indmoney' %}
+                            <span class="pill pill-gold">INDmoney</span>
+                        {% else %}
+                            <span class="tag">Manual Ledger</span>
+                        {% endif %}
+                    </td>
                     <td data-label="Investments Value" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(tp.investments_value) }}</td>
+                    <td data-label="Cost Basis" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(tp.cost_basis_value or 0) }}</td>
                     <td data-label="Portfolio Cash" class="num">{{ currency_symbol }}{{ "{:,.2f}".format(tp.cash_balance) }}</td>
                     <td data-label="Total" class="num"><strong>{{ currency_symbol }}{{ "{:,.2f}".format(tp.total_value) }}</strong></td>
                 </tr>

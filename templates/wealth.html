@@ -29,11 +29,303 @@
             <span>Investment Ledger</span>
         </a>
         <a href="{{ url_for('investment_analytics_page', period=period) }}" class="btn btn-primary">
-            <i class="fa-solid fa-crown"></i>
-            <span>Pro Analytics</span>
+            <i class="fa-solid {% if entitlements and (entitlements.is_pro or 'pro_investment_analytics' in entitlements.features) %}fa-chart-column{% else %}fa-crown{% endif %}"></i>
+            <span>{{ 'Investment Analytics' if (entitlements and (entitlements.is_pro or 'pro_investment_analytics' in entitlements.features)) else 'Pro Analytics' }}</span>
         </a>
     </div>
 </div>
+
+<!-- INDmoney / INDstocks Read-Only Connection -->
+{% if indmoney_status %}
+<section class="panel panel-highlight" id="indmoneyIntegration">
+    <div class="panel-header">
+        <div>
+            <span class="eyebrow">Read-Only Broker Sync</span>
+            <h2>INDmoney / INDstocks Integration</h2>
+            <p class="muted">
+                Syncs Indian Equity Holdings, Indian Open Positions, and US Equity Holdings only.
+                Read-only &mdash; order placement and trading are never enabled.
+            </p>
+        </div>
+        <div class="header-actions">
+            <span class="pill {% if indmoney_status.status == 'connected' %}pill-success{% elif indmoney_status.status in ('expired', 'error') %}pill-warn{% else %}tag{% endif %}">
+                {% if indmoney_status.status == 'connected' %}Connected
+                {% elif indmoney_status.status == 'expired' %}Token Expired (07:00 IST)
+                {% elif indmoney_status.status == 'error' %}Sync Attention Needed
+                {% else %}Disconnected{% endif %}
+            </span>
+            {% if indmoney_status.status != 'disconnected' or indmoney_status.has_token %}
+            <form action="{{ url_for('indmoney_sync') }}" method="POST" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span>Sync Now</span>
+                </button>
+            </form>
+            {% endif %}
+            {% if indmoney_status.totp_configured %}
+            <form action="{{ url_for('indmoney_generate_token') }}" method="POST" class="inline-form" onsubmit="return confirm('Generating a new INDstocks token invalidates any previous active token. Continue?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-secondary btn-sm">
+                    <i class="fa-solid fa-key"></i>
+                    <span>Refresh Daily Token</span>
+                </button>
+            </form>
+            {% endif %}
+            {% if indmoney_status.status != 'disconnected' %}
+            <form action="{{ url_for('indmoney_disconnect') }}" method="POST" class="inline-form" onsubmit="return confirm('Disconnect INDmoney and erase stored encrypted tokens? Manual holdings and historical snapshots stay intact.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-danger-outline btn-sm">Disconnect</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if indmoney_status.last_error %}
+    <div class="flash flash-error">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span>{{ indmoney_status.last_error }}</span>
+    </div>
+    {% endif %}
+
+    <div class="stats-inline">
+        <div>
+            <small class="muted">Credential Source</small>
+            <strong>
+                {% if indmoney_status.token_source == 'stored' %}Encrypted Token Vault
+                {% elif indmoney_status.token_source == 'env' %}Environment Variable
+                {% else %}Not Configured{% endif %}
+                {% if indmoney_status.client_id_masked %} ({{ indmoney_status.client_id_masked }}){% endif %}
+            </strong>
+        </div>
+        <div>
+            <small class="muted">Last Sync</small>
+            <strong>{{ indmoney_status.last_synced_at or 'Never synced' }}</strong>
+        </div>
+        <div>
+            <small class="muted">Last Imported Counts</small>
+            <strong>
+                IN: {{ indmoney_status.last_summary.get('in_holdings_count', 0) }} holdings ·
+                {{ indmoney_status.last_summary.get('in_positions_count', 0) }} positions ·
+                US: {{ indmoney_status.last_summary.get('us_holdings_count', 0) }} holdings
+            </strong>
+        </div>
+        <div>
+            <small class="muted">Token Validity (07:00 IST Daily)</small>
+            <strong>{{ indmoney_status.token_expires_at or ('TOTP auto-refresh ready' if indmoney_status.totp_configured else 'Manual daily token') }}</strong>
+        </div>
+    </div>
+
+    <details {% if indmoney_status.status == 'disconnected' and not indmoney_status.has_token %}open{% endif %}>
+        <summary class="text-link" style="cursor:pointer;">Configure / Update INDmoney Access Token or Optional TOTP Credentials</summary>
+        <form action="{{ url_for('indmoney_connect') }}" method="POST" class="form-grid mt-sm">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="field span-2">
+                <label for="ind-token">Manual Access Token (recommended, expires daily 07:00 IST)</label>
+                <input id="ind-token" type="password" name="access_token" placeholder="Paste daily INDstocks access token" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="ind-cid">Client ID (optional for TOTP)</label>
+                <input id="ind-cid" type="text" name="client_id" placeholder="Optional x-api-key" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="ind-mpin">MPIN (optional for TOTP)</label>
+                <input id="ind-mpin" type="password" name="mpin" placeholder="Optional" autocomplete="off">
+            </div>
+            <div class="field span-2">
+                <label for="ind-totp">TOTP Secret (optional Base32 secret)</label>
+                <input id="ind-totp" type="password" name="totp_secret" placeholder="Optional Base32 secret" autocomplete="off">
+            </div>
+            {% if indmoney_status.env_available %}
+            <div class="field span-2">
+                <label class="checkbox-row">
+                    <input type="checkbox" name="use_env" value="1" {% if indmoney_status.credential_mode == 'env' %}checked{% endif %}>
+                    <span>Connect using server environment variables (<code>INDSTOCKS_*</code>)</span>
+                </label>
+            </div>
+            {% endif %}
+            <div class="field field-submit">
+                <button type="submit" class="btn btn-secondary btn-block">Save Credentials (Encrypted)</button>
+            </div>
+        </form>
+    </details>
+
+    <div class="grid-2">
+        <div class="budget-row">
+            <strong>Supported Read-Only Scopes</strong>
+            <div class="chip-list">
+                <span class="pill pill-success">Indian Equities</span>
+                <span class="pill pill-success">Open Positions</span>
+                <span class="pill pill-success">Broker Funds</span>
+                <span class="pill pill-success">US / Global Stocks</span>
+            </div>
+        </div>
+        <div class="budget-row">
+            <strong>Not Supported by INDstocks APIs (Keep Manual)</strong>
+            <div class="chip-list">
+                <span class="tag">Mutual Funds</span>
+                <span class="tag">Fixed Deposits</span>
+                <span class="tag">Bonds &amp; SGBs</span>
+                <span class="tag">Bank Balances</span>
+                <span class="tag">Trade History</span>
+            </div>
+        </div>
+    </div>
+
+    {% if indmoney_status.sync_logs %}
+    <details>
+        <summary class="muted" style="cursor:pointer;">Recent Sync History ({{ indmoney_status.sync_logs|length }})</summary>
+        <div class="table-wrap mt-xs">
+            <table class="responsive-table">
+                <thead>
+                    <tr>
+                        <th>Started</th>
+                        <th>Status</th>
+                        <th class="num">IN Holdings</th>
+                        <th class="num">IN Positions</th>
+                        <th class="num">US Holdings</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lg in indmoney_status.sync_logs %}
+                    <tr>
+                        <td data-label="Started">{{ lg.started_at }}</td>
+                        <td data-label="Status">
+                            <span class="pill {% if lg.status == 'success' %}pill-success{% elif lg.status == 'expired' %}pill-warn{% else %}pill-danger{% endif %}">{{ lg.status }}</span>
+                        </td>
+                        <td data-label="IN Holdings" class="num">{{ lg.in_holdings_count }}</td>
+                        <td data-label="IN Positions" class="num">{{ lg.in_positions_count }}</td>
+                        <td data-label="US Holdings" class="num">{{ lg.us_holdings_count }}</td>
+                        <td data-label="Notes">{{ lg.error_message or 'Completed cleanly' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+    {% endif %}
+</section>
+{% endif %}
+
+<!-- Broker Funds (INDstocks GET /funds) -->
+{% if indmoney_status and (indmoney_status.funds or indmoney_status.status != 'disconnected' or indmoney_status.has_token) %}
+{% set bf = indmoney_status.funds %}
+<section class="panel" id="brokerFunds">
+    <div class="panel-header">
+        <div>
+            <span class="eyebrow">INDstocks · INR Trading Account</span>
+            <h2>Broker Funds</h2>
+            <p class="muted">
+                Trading margin and settlement balances from <code>GET /funds</code>. Kept separate from bank-account cash and never double-counted in Net Worth or investment value.
+            </p>
+        </div>
+        <div class="header-actions">
+            {% if bf %}
+                <span class="pill pill-gold">Currency: {{ bf.currency or 'INR' }}</span>
+                <span class="tag">Updated: {{ bf.updated_at or indmoney_status.last_synced_at or 'Unknown' }}</span>
+            {% else %}
+                <span class="tag">Not yet synced</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if bf %}
+    <div class="kpi-grid">
+        <article class="kpi-card">
+            <div class="kpi-head"><span>Available Balance</span><span class="kpi-icon icon-green"><i class="fa-solid fa-wallet"></i></span></div>
+            <div class="kpi-value tabular-nums">
+                {% if bf.available_balance is not none %}₹{{ "{:,.2f}".format(bf.available_balance|float) }}{% else %}<span class="muted">Unavailable</span>{% endif %}
+            </div>
+            <div class="kpi-foot">Equity delivery / trading limit (distinct from withdrawal balance)</div>
+        </article>
+        <article class="kpi-card">
+            <div class="kpi-head"><span>Utilised Balance</span><span class="kpi-icon icon-gold"><i class="fa-solid fa-lock"></i></span></div>
+            <div class="kpi-value tabular-nums">
+                {% if bf.utilised_balance is not none %}₹{{ "{:,.2f}".format(bf.utilised_balance|float) }}{% else %}<span class="muted">Unavailable</span>{% endif %}
+            </div>
+            <div class="kpi-foot">Margin currently blocked or utilised</div>
+        </article>
+        <article class="kpi-card">
+            <div class="kpi-head"><span>Withdrawal Balance</span><span class="kpi-icon"><i class="fa-solid fa-money-bill-transfer"></i></span></div>
+            <div class="kpi-value tabular-nums">
+                {% if bf.withdrawal_balance is not none %}₹{{ "{:,.2f}".format(bf.withdrawal_balance|float) }}{% else %}<span class="muted">Unavailable</span>{% endif %}
+            </div>
+            <div class="kpi-foot">Withdrawable broker ledger cash</div>
+        </article>
+        <article class="kpi-card">
+            <div class="kpi-head"><span>Start-of-Day (SOD)</span><span class="kpi-icon"><i class="fa-solid fa-sun"></i></span></div>
+            <div class="kpi-value tabular-nums">
+                {% if bf.sod_balance is not none %}₹{{ "{:,.2f}".format(bf.sod_balance|float) }}{% else %}<span class="muted">Unavailable</span>{% endif %}
+            </div>
+            <div class="kpi-foot">Opening broker cash balance</div>
+        </article>
+    </div>
+
+    <div class="stats-inline">
+        <div>
+            <small class="muted">Funds Added / Withdrawn</small>
+            <strong class="tabular-nums">
+                {% if bf.funds_added is not none %}+₹{{ "{:,.2f}".format(bf.funds_added|float) }}{% else %}Unavailable{% endif %}
+                /
+                {% if bf.funds_withdrawn is not none %}-₹{{ "{:,.2f}".format(bf.funds_withdrawn|float) }}{% else %}Unavailable{% endif %}
+            </strong>
+        </div>
+        <div>
+            <small class="muted">Realized P&amp;L</small>
+            <strong class="tabular-nums {% if bf.realized_pnl is not none and (bf.realized_pnl|float) >= 0 %}text-green{% elif bf.realized_pnl is not none %}text-red{% endif %}">
+                {% if bf.realized_pnl is not none %}₹{{ "{:,.2f}".format(bf.realized_pnl|float) }}{% else %}Unavailable{% endif %}
+            </strong>
+        </div>
+        <div>
+            <small class="muted">Unrealized P&amp;L</small>
+            <strong class="tabular-nums {% if bf.unrealized_pnl is not none and (bf.unrealized_pnl|float) >= 0 %}text-green{% elif bf.unrealized_pnl is not none %}text-red{% endif %}">
+                {% if bf.unrealized_pnl is not none %}₹{{ "{:,.2f}".format(bf.unrealized_pnl|float) }}{% else %}Unavailable{% endif %}
+            </strong>
+        </div>
+        <div>
+            <small class="muted">Charges &amp; Brokerage</small>
+            <strong class="tabular-nums">
+                {% if bf.charges_total is not none %}
+                    ₹{{ "{:,.2f}".format(bf.charges_total|float) }}
+                    {% if bf.brokerage is not none or bf.eq_charges is not none or bf.fno_charges is not none %}
+                        <span class="muted">(Brok: {% if bf.brokerage is not none %}₹{{ "{:,.2f}".format(bf.brokerage|float) }}{% else %}—{% endif %}, Eq: {% if bf.eq_charges is not none %}₹{{ "{:,.2f}".format(bf.eq_charges|float) }}{% else %}—{% endif %}, FnO: {% if bf.fno_charges is not none %}₹{{ "{:,.2f}".format(bf.fno_charges|float) }}{% else %}—{% endif %})</span>
+                    {% endif %}
+                {% else %}
+                    Unavailable
+                {% endif %}
+            </strong>
+        </div>
+        {% if bf.pledge_received is not none or bf.pledge_remained is not none %}
+        <div>
+            <small class="muted">Pledge (Received / Remained)</small>
+            <strong class="tabular-nums">
+                {% if bf.pledge_received is not none %}₹{{ "{:,.2f}".format(bf.pledge_received|float) }}{% else %}—{% endif %}
+                /
+                {% if bf.pledge_remained is not none %}₹{{ "{:,.2f}".format(bf.pledge_remained|float) }}{% else %}—{% endif %}
+            </strong>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if bf.detailed_avl_balance %}
+    <details>
+        <summary class="muted" style="cursor:pointer;">Segment Available Balance Breakdown ({{ bf.detailed_avl_balance|length }})</summary>
+        <div class="chip-list mt-xs">
+            {% for seg_k, seg_v in bf.detailed_avl_balance.items() %}
+                <span class="tag tabular-nums">{{ seg_k|replace('_', ' ')|upper }}: ₹{{ "{:,.2f}".format(seg_v|float) }}</span>
+            {% endfor %}
+        </div>
+    </details>
+    {% endif %}
+    {% else %}
+    <div class="empty-state compact">
+        <i class="fa-solid fa-wallet"></i>
+        <p>Broker funds snapshot is currently unavailable. Click <strong>Sync Now</strong> above to retrieve verified INR trading balances from <code>GET /funds</code>.</p>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
 
 <!-- Portfolio, Period & Asset Class Filters -->
 <section class="panel">
@@ -196,15 +488,20 @@
                 <tr>
                     <td data-label="Asset">
                         <strong>{{ h.symbol }}</strong>
-                        <div class="muted">{{ h.name }} ({{ h.exchange }} · {{ h.currency }})</div>
+                        {% if h.source_provider == 'indmoney' %}
+                            <span class="pill pill-gold">INDmoney</span>
+                        {% else %}
+                            <span class="tag">Manual</span>
+                        {% endif %}
+                        <div class="muted">{{ h.name }} ({{ h.exchange }} · {{ h.currency }}){% if h.isin %} · ISIN {{ h.isin }}{% endif %}{% if h.external_security_id %} · ID {{ h.external_security_id }}{% endif %}</div>
                     </td>
                     <td data-label="Type"><span class="tag">{{ h.asset_type }}</span></td>
                     <td data-label="Units" class="num">{{ "{:,.4f}".format(h.units) }}</td>
-                    <td data-label="Avg Cost" class="num">{{ fmt_money(h.avg_cost) }}</td>
-                    <td data-label="Cost Basis" class="num">{{ fmt_money(h.cost_basis) }}</td>
+                    <td data-label="Avg Cost" class="num">{{ fmt_money(h.avg_cost, code=h.currency) }}</td>
+                    <td data-label="Cost Basis" class="num">{{ fmt_money(h.cost_basis, code=h.currency) }}</td>
                     <td data-label="Unit Price" class="num">
                         {% if h.current_price is not none %}
-                            <strong>{{ fmt_money(h.current_price) }}</strong>
+                            <strong>{{ fmt_money(h.current_price, code=h.currency) }}</strong>
                         {% else %}
                             <span class="muted">Unpriced</span>
                         {% endif %}
@@ -220,15 +517,15 @@
                         </form>
                     </td>
                     <td data-label="Market Value" class="num">
-                        {% if h.current_value is not none %}<strong>{{ fmt_money(h.current_value) }}</strong>{% else %}—{% endif %}
+                        {% if h.current_value is not none %}<strong>{{ fmt_money(h.current_value, code=h.currency) }}</strong>{% else %}—{% endif %}
                     </td>
                     <td data-label="Unrealized P&amp;L" class="num {% if h.unrealized_gain is not none and h.unrealized_gain >= 0 %}text-green{% elif h.unrealized_gain is not none %}text-red{% endif %}">
                         {% if h.unrealized_gain is not none %}
-                            {{ fmt_money(h.unrealized_gain) }} ({{ h.return_pct }}%)
+                            {{ fmt_money(h.unrealized_gain, code=h.currency) }} ({{ h.return_pct }}%)
                         {% else %}—{% endif %}
                     </td>
                     <td data-label="Realized" class="num {% if h.realized_gain >= 0 %}text-green{% else %}text-red{% endif %}">
-                        {{ fmt_money(h.realized_gain) }}
+                        {{ fmt_money(h.realized_gain, code=h.currency) }}
                     </td>
                     <td data-label="Actions" class="actions-col">
                         <div class="row-actions">
@@ -251,6 +548,57 @@
     </div>
     {% endif %}
 </section>
+
+<!-- Open Positions (INDmoney / INDstocks Read-Only) -->
+{% if dash.external_positions %}
+<section class="panel" id="openPositions">
+    <div class="panel-header">
+        <div>
+            <h2>Open Positions (INDmoney / INDstocks)</h2>
+            <p class="muted">Intraday, CNC, F&amp;O, and commodity positions from <code>GET /portfolio/positions</code> &mdash; kept separate from Demat holdings</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="responsive-table">
+            <thead>
+                <tr>
+                    <th>Instrument</th>
+                    <th>Segment / Product</th>
+                    <th class="num">Net Qty</th>
+                    <th class="num">Avg Price</th>
+                    <th class="num">Realized P&amp;L</th>
+                    <th class="num">Unrealized P&amp;L</th>
+                    <th>Synced At</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for pos in dash.external_positions %}
+                <tr>
+                    <td data-label="Instrument">
+                        <strong>{{ pos.symbol }}</strong>
+                        <span class="pill pill-gold">INDmoney</span>
+                        <div class="muted">{{ pos.exchange }} · {{ pos.currency }}{% if pos.security_id %} · ID {{ pos.security_id }}{% endif %}</div>
+                    </td>
+                    <td data-label="Segment">
+                        <span class="tag">{{ pos.segment }}</span>
+                        <span class="tag">{{ pos.product }}</span>
+                    </td>
+                    <td data-label="Net Qty" class="num">{{ "{:,.4f}".format(pos.net_qty) }}</td>
+                    <td data-label="Avg Price" class="num">{{ fmt_money(pos.avg_price, code=pos.currency) }}</td>
+                    <td data-label="Realized" class="num {% if pos.realized_pnl is not none and pos.realized_pnl >= 0 %}text-green{% elif pos.realized_pnl is not none %}text-red{% endif %}">
+                        {% if pos.realized_pnl is not none %}{{ fmt_money(pos.realized_pnl, code=pos.currency) }}{% else %}—{% endif %}
+                    </td>
+                    <td data-label="Unrealized" class="num {% if pos.unrealized_pnl is not none and pos.unrealized_pnl >= 0 %}text-green{% elif pos.unrealized_pnl is not none %}text-red{% endif %}">
+                        {% if pos.unrealized_pnl is not none %}{{ fmt_money(pos.unrealized_pnl, code=pos.currency) }}{% else %}—{% endif %}
+                    </td>
+                    <td data-label="Synced">{{ pos.last_synced_at }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
 
 <!-- Performers & Observations -->
 <section class="grid-2">
@@ -603,8 +951,8 @@
                     <td data-label="Acquired">{{ lot.acquired_date }}</td>
                     <td data-label="Original" class="num">{{ "{:,.4f}".format(lot.initial_units) }}</td>
                     <td data-label="Remaining" class="num"><strong>{{ "{:,.4f}".format(lot.remaining_units) }}</strong></td>
-                    <td data-label="Unit Cost" class="num">{{ fmt_money(lot.unit_cost_basis) }}</td>
-                    <td data-label="Basis" class="num">{{ fmt_money(lot.remaining_units * lot.unit_cost_basis) }}</td>
+                    <td data-label="Unit Cost" class="num">{{ fmt_money(lot.unit_cost_basis, code=lot.currency) }}</td>
+                    <td data-label="Basis" class="num">{{ fmt_money(lot.remaining_units * lot.unit_cost_basis, code=lot.currency) }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

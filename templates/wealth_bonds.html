@@ -13,6 +13,11 @@
     </div>
 </div>
 
+<div class="flash flash-info">
+    <i class="fa-solid fa-circle-info"></i>
+    <span>Bonds, G-Secs, T-Bills, SDLs, and SGBs remain manually tracked because INDmoney / INDstocks APIs expose Equity &amp; Global Stock portfolios only.</span>
+</div>
+
 {% set ns = namespace(total_val=0, annual_coupon=0, total_face=0) %}
 {% for h in bond_holdings %}
     {% if h.current_value is not none %}{% set ns.total_val = ns.total_val + h.current_value %}{% endif %}
@@ -80,14 +85,14 @@
                         {% if bm %}<div class="muted">{{ bm.issuer }}</div>{% endif %}
                     </td>
                     <td data-label="Units" class="num">{{ "{:,.4f}".format(h.units) }}</td>
-                    <td data-label="Face Value" class="num">{% if bm %}{{ fmt_money(bm.face_value) }}{% else %}—{% endif %}</td>
+                    <td data-label="Face Value" class="num">{% if bm %}{{ fmt_money(bm.face_value, code=h.currency) }}{% else %}—{% endif %}</td>
                     <td data-label="Coupon" class="num">
                         {% if bm %}
                             <strong>{{ bm.coupon_rate }}%</strong> ({{ bm.coupon_frequency|replace('_', ' ')|title }})
-                            <div class="text-green">{{ fmt_money(bm.annual_coupon_income) }}/yr</div>
+                            <div class="text-green">{{ fmt_money(bm.annual_coupon_income, code=h.currency) }}/yr</div>
                         {% else %}—{% endif %}
                     </td>
-                    <td data-label="Market Value" class="num">{% if h.current_value is not none %}<strong>{{ fmt_money(h.current_value) }}</strong>{% else %}—{% endif %}</td>
+                    <td data-label="Market Value" class="num">{% if h.current_value is not none %}<strong>{{ fmt_money(h.current_value, code=h.currency) }}</strong>{% else %}—{% endif %}</td>
                     <td data-label="Maturity">
                         {% if bm %}
                             <strong>{{ bm.maturity_date }}</strong>

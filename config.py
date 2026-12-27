@@ -13,6 +13,14 @@ def normalize_database_url(url: str | None) -> str:
     return clean
 
 
+def _env_bool(name: str, default: bool = False) -> bool:
+    """Parse boolean environment flags consistently."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 def load_dev_secret_key(instance_path: str) -> str:
     """Load SECRET_KEY from env or persist a random local development key."""
     env_key = os.environ.get("SECRET_KEY", "").strip()
@@ -82,6 +90,19 @@ class BaseConfig:
     AI_FREE_MONTHLY_TOKEN_LIMIT = int(os.environ.get("AI_FREE_MONTHLY_TOKEN_LIMIT", "12000"))
     AI_PRO_MONTHLY_TOKEN_LIMIT = int(os.environ.get("AI_PRO_MONTHLY_TOKEN_LIMIT", "250000"))
 
+    # Reversible feature flag: temporarily unlock Pro Analysis without changing paid subscriptions
+    PRO_ANALYSIS_FREE = _env_bool("PRO_ANALYSIS_FREE", default=True)
+
+    # Read-only INDmoney / INDstocks configuration (never commit real secrets)
+    INDSTOCKS_CLIENT_ID = os.environ.get("INDSTOCKS_CLIENT_ID", "")
+    INDSTOCKS_TOKEN = os.environ.get("INDSTOCKS_TOKEN", "")
+    INDSTOCKS_MPIN = os.environ.get("INDSTOCKS_MPIN", "")
+    INDSTOCKS_TOTP_SECRET = os.environ.get("INDSTOCKS_TOTP_SECRET", "")
+    INDSTOCKS_INDIA_BASE_URL = os.environ.get("INDSTOCKS_INDIA_BASE_URL", "https://api.indstocks.com")
+    INDSTOCKS_GLOBAL_BASE_URL = os.environ.get("INDSTOCKS_GLOBAL_BASE_URL", "https://api.indmoney.com/global")
+    INDSTOCKS_TOKEN_URL = os.environ.get("INDSTOCKS_TOKEN_URL", "https://api.indmoney.com/generate/token")
+    INDSTOCKS_TIMEOUT_SECONDS = int(os.environ.get("INDSTOCKS_TIMEOUT_SECONDS", "10"))
+
     DEBUG = False
     TESTING = False
     TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
@@ -102,12 +123,15 @@ class TestingConfig(BaseConfig):
     DEBUG = False
     MAIL_BACKEND = "memory"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    # Preserve default Free-vs-Pro entitlement tests unless explicitly enabled in env or test_config
+    PRO_ANALYSIS_FREE = _env_bool("PRO_ANALYSIS_FREE", default=False)
 
 
 class ProductionConfig(BaseConfig):
     ENV_NAME = "production"
     DEBUG = False
     TESTING = False
+    PRO_ANALYSIS_FREE = _env_bool("PRO_ANALYSIS_FREE", default=False)
     TRUST_PROXY = os.environ.get("TRUST_PROXY", "1") == "1"
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "1") == "1"
     PREFERRED_URL_SCHEME = "https" if SESSION_COOKIE_SECURE else "http"
@@ -117,6 +141,7 @@ class ProductionConfig(BaseConfig):
 
     @classmethod
     def validate(cls):
+        cls.PRO_ANALYSIS_FREE = _env_bool("PRO_ANALYSIS_FREE", default=False)
         secret = os.environ.get("SECRET_KEY", "").strip()
         if (
             not secret

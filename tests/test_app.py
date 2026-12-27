@@ -669,6 +669,135 @@ class ExpenseTrackerTestCase(unittest.TestCase):
             if os.path.exists(legacy_db):
                 os.remove(legacy_db)
 
+    def test_pro_analysis_free_environment_defaults_and_entitlements(self):
+        from unittest.mock import patch
+        import config as app_config
+        from services.subscriptions import is_pro_analysis_free
+
+        # Static class checks: Testing & Production default False; Base/Development keep reversible default
+        self.assertIn("PRO_ANALYSIS_FREE", app_config.ProductionConfig.__dict__)
+        self.assertFalse(app_config.TestingConfig.PRO_ANALYSIS_FREE)
+        self.assertTrue(app_config.BaseConfig.PRO_ANALYSIS_FREE)
+        self.assertTrue(app_config.DevelopmentConfig.PRO_ANALYSIS_FREE)
+
+        def _create_isolated_app(env_name: str, env_updates: dict, test_cfg: dict | None = None):
+            fd, db_path = tempfile.mkstemp(suffix=".db")
+            os.close(fd)
+            env_copy = {k: v for k, v in os.environ.items() if k != "PRO_ANALYSIS_FREE"}
+            env_copy["DATABASE_URL"] = f"sqlite:///{db_path}"
+            env_copy["SECRET_KEY"] = "audit-test-secret-key-at-least-32-chars"
+            env_copy.update(env_updates)
+            merged_cfg = dict(test_cfg or {})
+            if env_name != "production" and "SQLALCHEMY_DATABASE_URI" not in merged_cfg:
+                merged_cfg["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
+            with patch.dict(os.environ, env_copy, clear=True):
+                created = create_app(test_config=merged_cfg or None, env_name=env_name)
+            return created, db_path
+
+        def _cleanup_isolated_app(app_obj, db_path: str):
+            try:
+                if app_obj is not None:
+                    with app_obj.app_context():
+                        db.session.remove()
+                        db.engine.dispose()
+            finally:
+                for p in (db_path, f"{db_path}-wal", f"{db_path}-shm"):
+                    if os.path.exists(p):
+                        os.remove(p)
+
+        def _signup_client(app_obj, username: str):
+            c = app_obj.test_client()
+            resp = c.get("/signup", base_url="https://localhost")
+            m = re.search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
+            csrf = m.group(1)
+            c.post(
+                "/signup",
+                data={"csrf_token": csrf, "username": username, "password": "secret123"},
+                base_url="https://localhost",
+                follow_redirects=True,
+            )
+            resp2 = c.get("/login", base_url="https://localhost")
+            m2 = re.search(r'name="csrf_token"\s+value="([^"]+)"', resp2.get_data(as_text=True))
+            c.post(
+                "/login",
+                data={"csrf_token": m2.group(1), "username": username, "password": "secret123"},
+                base_url="https://localhost",
+                follow_redirects=True,
+            )
+            return c
+
+        # 1. Production with missing PRO_ANALYSIS_FREE fails closed (False) & gates Free users
+        prod_default_app = None
+        prod_default_db = ""
+        try:
+            prod_default_app, prod_default_db = _create_isolated_app("production", {})
+            self.assertFalse(prod_default_app.config["PRO_ANALYSIS_FREE"])
+            self.assertFalse(is_pro_analysis_free(prod_default_app.config))
+            c = _signup_client(prod_default_app, "prod_free_user")
+            self.assertEqual(
+                c.get("/api/pro/forecasts", base_url="https://localhost").status_code, 403
+            )
+            self.assertEqual(
+                c.get("/api/pro/wealth-metrics", base_url="https://localhost").status_code, 403
+            )
+        finally:
+            _cleanup_isolated_app(prod_default_app, prod_default_db)
+
+        # 2. Production with explicit PRO_ANALYSIS_FREE=true unlocks Pro Analysis only
+        prod_true_app = None
+        prod_true_db = ""
+        try:
+            prod_true_app, prod_true_db = _create_isolated_app(
+                "production", {"PRO_ANALYSIS_FREE": "true"}
+            )
+            self.assertTrue(prod_true_app.config["PRO_ANALYSIS_FREE"])
+            self.assertTrue(is_pro_analysis_free(prod_true_app.config))
+            c = _signup_client(prod_true_app, "prod_promo_user")
+            self.assertEqual(
+                c.get("/api/pro/forecasts", base_url="https://localhost").status_code, 200
+            )
+            # Non-Pro-Analysis paid entitlement remains gated
+            self.assertEqual(
+                c.get("/api/pro/wealth-metrics", base_url="https://localhost").status_code, 403
+            )
+        finally:
+            _cleanup_isolated_app(prod_true_app, prod_true_db)
+
+        # 3. Production with explicit PRO_ANALYSIS_FREE=false keeps it disabled
+        prod_false_app = None
+        prod_false_db = ""
+        try:
+            prod_false_app, prod_false_db = _create_isolated_app(
+                "production", {"PRO_ANALYSIS_FREE": "false"}
+            )
+            self.assertFalse(prod_false_app.config["PRO_ANALYSIS_FREE"])
+            self.assertFalse(is_pro_analysis_free(prod_false_app.config))
+        finally:
+            _cleanup_isolated_app(prod_false_app, prod_false_db)
+
+        # 4. Testing default stays False, Development default stays True, explicit test_config wins
+        test_default_app = None
+        test_default_db = ""
+        test_override_app = None
+        test_override_db = ""
+        dev_app = None
+        dev_db = ""
+        try:
+            test_default_app, test_default_db = _create_isolated_app("testing", {})
+            self.assertFalse(test_default_app.config["PRO_ANALYSIS_FREE"])
+
+            test_override_app, test_override_db = _create_isolated_app(
+                "testing", {"TESTING": "1"}, test_cfg={"TESTING": True, "PRO_ANALYSIS_FREE": True}
+            )
+            self.assertTrue(test_override_app.config["PRO_ANALYSIS_FREE"])
+
+            dev_app, dev_db = _create_isolated_app("development", {})
+            self.assertTrue(dev_app.config["PRO_ANALYSIS_FREE"])
+        finally:
+            _cleanup_isolated_app(test_default_app, test_default_db)
+            _cleanup_isolated_app(test_override_app, test_override_db)
+            _cleanup_isolated_app(dev_app, dev_db)
+
 
 if __name__ == "__main__":
     unittest.main()

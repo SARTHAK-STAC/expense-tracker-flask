@@ -12,11 +12,12 @@
             <input type="month" name="month" value="{{ selected_month }}" aria-label="Select month">
             <button type="submit" class="btn btn-secondary">Load Period</button>
         </form>
-        {% if entitlements and entitlements.is_pro %}
+        {% set can_detailed_report = entitlements and (entitlements.is_pro or 'pro_detailed_reports' in entitlements.features) %}
+        {% if can_detailed_report %}
         <form method="POST" action="{{ url_for('intelligence_monthly_report_detailed') }}" class="inline-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="month" value="{{ selected_month }}">
-            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate Pro Executive Brief</button>
+            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-wand-magic-sparkles"></i> {{ 'Generate Executive Brief' if (entitlements.pro_analysis_free and not entitlements.is_pro) else 'Generate Pro Executive Brief' }}</button>
         </form>
         {% else %}
         <a href="{{ url_for('subscription_page') }}" class="btn btn-secondary"><i class="fa-solid fa-crown"></i> Unlock Detailed Pro Brief</a>
@@ -57,7 +58,7 @@
     </article>
 </section>
 
-{% if report.is_pro %}
+{% if report.is_pro or report.pro_analysis_unlocked %}
 <section class="grid-2">
     <article class="panel">
         <div class="panel-header"><h2>Spending Breakdown &amp; Budget Performance</h2></div>

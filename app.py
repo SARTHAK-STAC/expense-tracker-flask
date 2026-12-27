@@ -167,6 +167,14 @@ def create_app(test_config: dict | None = None, env_name: str | None = None) -> 
         cfg_cls.validate()
 
     flask_app.config.from_object(cfg_cls)
+    if (
+        (not test_config or "PRO_ANALYSIS_FREE" not in test_config)
+        and "PRO_ANALYSIS_FREE" in os.environ
+    ):
+        flask_app.config["PRO_ANALYSIS_FREE"] = (
+            os.environ["PRO_ANALYSIS_FREE"].strip().lower()
+            in ("1", "true", "yes", "on")
+        )
     if test_config:
         flask_app.config.update(test_config)
 
@@ -223,15 +231,24 @@ def create_app(test_config: dict | None = None, env_name: str | None = None) -> 
     register_routes(flask_app)
 
     with flask_app.app_context():
-        ensure_schema()
+        try:
+            ensure_schema()
+        except BaseException:
+            try:
+                db.session.remove()
+            except Exception:
+                pass
+            try:
+                db.engine.dispose()
+            except Exception:
+                pass
+            raise
 
     return flask_app
 
 
-app = create_app()
-
-
 if __name__ == "__main__":
+    app = create_app()
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("PORT", "5000")),

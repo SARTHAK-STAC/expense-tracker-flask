@@ -7,9 +7,12 @@ from models import (
     AssetValuation,
     AuthToken,
     BondDetails,
+    BrokerConnection,
+    BrokerSyncLog,
     Budget,
     Category,
     CorporateAction,
+    ExternalPosition,
     FixedDepositDetails,
     Goal,
     InvestmentAsset,
@@ -205,6 +208,9 @@ def delete_user_account_safely(user_id: int) -> bool:
 
     try:
         AIUsageLog.query.filter_by(user_id=user_id).delete()
+        BrokerSyncLog.query.filter_by(user_id=user_id).delete()
+        ExternalPosition.query.filter_by(user_id=user_id).delete()
+        BrokerConnection.query.filter_by(user_id=user_id).delete()
         InvestmentIncome.query.filter_by(user_id=user_id).delete()
         AssetValuation.query.filter_by(user_id=user_id).delete()
         CorporateAction.query.filter_by(user_id=user_id).delete()
