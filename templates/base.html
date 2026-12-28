@@ -48,118 +48,93 @@
         </div>
 
         <nav class="sidebar-nav">
-            <span class="nav-group-label">Overview</span>
-            <a href="{{ url_for('home') }}" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}" title="Dashboard">
+            {% set is_more_active = active_page in ('recurring', 'calendar', 'net_worth', 'reports', 'insights', 'intelligence', 'forecasts', 'ai_report', 'analytics', 'income', 'expenses') %}
+            {% set is_account_active = active_page in ('profile', 'settings', 'security', 'subscription') %}
+
+            <a href="{{ url_for('home') }}" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}" title="Overview">
                 <i class="fa-solid fa-house fa-fw"></i>
-                <span>Dashboard</span>
+                <span>Overview</span>
             </a>
-            <a href="{{ url_for('transactions_page') }}" class="nav-item {% if active_page == 'transactions' %}active{% endif %}" title="Transactions">
+            <a href="{{ url_for('transactions_page') }}" class="nav-item {% if active_page in ('transactions', 'income', 'expenses') %}active{% endif %}" title="Transactions">
                 <i class="fa-solid fa-arrow-right-arrow-left fa-fw"></i>
                 <span>Transactions</span>
             </a>
-
-            <span class="nav-group-label">Cashflow</span>
-            <a href="{{ url_for('transactions_page', type='Income') }}" class="nav-item {% if active_page == 'income' %}active{% endif %}" title="Income">
-                <i class="fa-solid fa-arrow-trend-up fa-fw"></i>
-                <span>Income</span>
-            </a>
-            <a href="{{ url_for('transactions_page', type='Expense') }}" class="nav-item {% if active_page == 'expenses' %}active{% endif %}" title="Expenses">
-                <i class="fa-solid fa-arrow-trend-down fa-fw"></i>
-                <span>Expenses</span>
-            </a>
-            <a href="{{ url_for('recurring_page') }}" class="nav-item {% if active_page == 'recurring' %}active{% endif %}" title="Recurring payments">
-                <i class="fa-solid fa-rotate fa-fw"></i>
-                <span>Recurring payments</span>
-            </a>
-
-            <span class="nav-group-label">Planning</span>
             <a href="{{ url_for('budgets_page') }}" class="nav-item {% if active_page == 'budgets' %}active{% endif %}" title="Budgets">
                 <i class="fa-solid fa-sliders fa-fw"></i>
                 <span>Budgets</span>
             </a>
-            <a href="{{ url_for('goals_page') }}" class="nav-item {% if active_page == 'goals' %}active{% endif %}" title="Financial goals">
-                <i class="fa-solid fa-bullseye fa-fw"></i>
-                <span>Financial goals</span>
-            </a>
-            <a href="{{ url_for('calendar_page') }}" class="nav-item {% if active_page == 'calendar' %}active{% endif %}" title="Financial calendar">
-                <i class="fa-solid fa-calendar-days fa-fw"></i>
-                <span>Financial calendar</span>
-            </a>
-
-            <span class="nav-group-label">Wealth</span>
-            <a href="{{ url_for('wealth_page') }}" class="nav-item {% if active_page == 'wealth' %}active{% endif %}" title="Portfolios">
+            <a href="{{ url_for('wealth_page') }}" class="nav-item {% if active_page in ('wealth', 'wealth_ledger', 'wealth_fd', 'wealth_bonds') %}active{% endif %}" title="Wealth">
                 <i class="fa-solid fa-chart-line fa-fw"></i>
-                <span>Portfolios</span>
+                <span>Wealth</span>
             </a>
-            <a href="{{ url_for('wealth_transactions_page') }}" class="nav-item {% if active_page == 'wealth_ledger' %}active{% endif %}" title="Investment ledger">
-                <i class="fa-solid fa-book fa-fw"></i>
-                <span>Investment ledger</span>
-            </a>
-            <a href="{{ url_for('fixed_deposits_page') }}" class="nav-item {% if active_page == 'wealth_fd' %}active{% endif %}" title="Fixed deposits">
-                <i class="fa-solid fa-piggy-bank fa-fw"></i>
-                <span>Fixed deposits</span>
-            </a>
-            <a href="{{ url_for('bonds_page') }}" class="nav-item {% if active_page == 'wealth_bonds' %}active{% endif %}" title="Bonds & SGBs">
-                <i class="fa-solid fa-certificate fa-fw"></i>
-                <span>Bonds &amp; SGBs</span>
-            </a>
-            <a href="{{ url_for('net_worth_page') }}" class="nav-item {% if active_page == 'net_worth' %}active{% endif %}" title="Net worth">
-                <i class="fa-solid fa-landmark fa-fw"></i>
-                <span>Net worth</span>
-            </a>
-            <a href="{{ url_for('net_worth_page') }}#assets" class="nav-item" title="Assets">
-                <i class="fa-solid fa-vault fa-fw"></i>
-                <span>Assets</span>
-            </a>
-            <a href="{{ url_for('net_worth_page') }}#liabilities" class="nav-item" title="Liabilities">
-                <i class="fa-solid fa-credit-card fa-fw"></i>
-                <span>Liabilities</span>
+            <a href="{{ url_for('goals_page') }}" class="nav-item {% if active_page == 'goals' %}active{% endif %}" title="Goals">
+                <i class="fa-solid fa-bullseye fa-fw"></i>
+                <span>Goals</span>
             </a>
 
-            <span class="nav-group-label">Intelligence</span>
-            <a href="{{ url_for('intelligence_overview_page') }}" class="nav-item {% if active_page == 'intelligence' %}active{% endif %}" title="AI Command Center">
-                <i class="fa-solid fa-brain fa-fw"></i>
-                <span>AI Command Center</span>
-            </a>
-            <a href="{{ url_for('intelligence_forecasts_page') }}" class="nav-item {% if active_page == 'forecasts' %}active{% endif %}" title="Forecasts">
-                <i class="fa-solid fa-compass fa-fw"></i>
-                <span>Forecasts</span>
-                {% if not (entitlements and (entitlements.is_pro or 'pro_forecasts' in entitlements.features)) %}<em class="nav-badge-pro">Pro</em>{% endif %}
-            </a>
-            <a href="{{ url_for('intelligence_monthly_report_page') }}" class="nav-item {% if active_page == 'ai_report' %}active{% endif %}" title="AI Monthly Report">
-                <i class="fa-solid fa-file-lines fa-fw"></i>
-                <span>AI Monthly Report</span>
-            </a>
-            <a href="{{ url_for('insights_page') }}" class="nav-item {% if active_page == 'insights' %}active{% endif %}" title="Financial insights">
-                <i class="fa-solid fa-wand-magic-sparkles fa-fw"></i>
-                <span>Financial insights</span>
-            </a>
-            <a href="{{ url_for('analytics_page') }}" class="nav-item {% if active_page == 'analytics' %}active{% endif %}" title="Analytics">
-                <i class="fa-solid fa-chart-column fa-fw"></i>
-                <span>Analytics</span>
-            </a>
-            <a href="{{ url_for('reports_page') }}" class="nav-item {% if active_page == 'reports' %}active{% endif %}" title="Reports">
-                <i class="fa-solid fa-file-contract fa-fw"></i>
-                <span>Reports</span>
-            </a>
+            <details class="nav-disclosure" {% if is_more_active %}open{% endif %}>
+                <summary class="nav-disclosure-trigger">
+                    <i class="fa-solid fa-ellipsis fa-fw"></i>
+                    <span>More tools</span>
+                    <i class="fa-solid fa-chevron-down nav-disclosure-caret" aria-hidden="true"></i>
+                </summary>
+                <div class="nav-disclosure-list">
+                    <a href="{{ url_for('recurring_page') }}" class="nav-item nav-item-sub {% if active_page == 'recurring' %}active{% endif %}" title="Recurring bills">
+                        <i class="fa-solid fa-rotate fa-fw"></i>
+                        <span>Recurring bills</span>
+                    </a>
+                    <a href="{{ url_for('net_worth_page') }}" class="nav-item nav-item-sub {% if active_page == 'net_worth' %}active{% endif %}" title="Net worth">
+                        <i class="fa-solid fa-landmark fa-fw"></i>
+                        <span>Net worth</span>
+                    </a>
+                    <a href="{{ url_for('calendar_page') }}" class="nav-item nav-item-sub {% if active_page == 'calendar' %}active{% endif %}" title="Calendar">
+                        <i class="fa-solid fa-calendar-days fa-fw"></i>
+                        <span>Calendar</span>
+                    </a>
+                    <a href="{{ url_for('insights_page') }}" class="nav-item nav-item-sub {% if active_page == 'insights' %}active{% endif %}" title="Insights & Data">
+                        <i class="fa-solid fa-wand-magic-sparkles fa-fw"></i>
+                        <span>Insights &amp; Data</span>
+                    </a>
+                    <a href="{{ url_for('reports_page') }}" class="nav-item nav-item-sub {% if active_page == 'reports' %}active{% endif %}" title="Reports">
+                        <i class="fa-solid fa-file-contract fa-fw"></i>
+                        <span>Reports</span>
+                    </a>
+                    <a href="{{ url_for('intelligence_overview_page') }}" class="nav-item nav-item-sub {% if active_page in ('intelligence', 'forecasts', 'ai_report') %}active{% endif %}" title="Assistant">
+                        <i class="fa-solid fa-brain fa-fw"></i>
+                        <span>Assistant</span>
+                    </a>
+                    <a href="{{ url_for('analytics_page') }}" class="nav-item nav-item-sub {% if active_page == 'analytics' %}active{% endif %}" title="Analytics">
+                        <i class="fa-solid fa-chart-column fa-fw"></i>
+                        <span>Analytics</span>
+                    </a>
+                </div>
+            </details>
 
-            <span class="nav-group-label">Account</span>
-            <a href="{{ url_for('profile_page') }}" class="nav-item {% if active_page == 'profile' %}active{% endif %}" title="Profile">
-                <i class="fa-solid fa-user fa-fw"></i>
-                <span>Profile</span>
-            </a>
-            <a href="{{ url_for('settings_page') }}" class="nav-item {% if active_page == 'settings' %}active{% endif %}" title="Settings">
-                <i class="fa-solid fa-gear fa-fw"></i>
-                <span>Settings</span>
-            </a>
-            <a href="{{ url_for('security_page') }}" class="nav-item {% if active_page == 'security' %}active{% endif %}" title="Security">
-                <i class="fa-solid fa-shield-halved fa-fw"></i>
-                <span>Security</span>
-            </a>
-            <a href="{{ url_for('subscription_page') }}" class="nav-item {% if active_page == 'subscription' %}active{% endif %}" title="Subscription Plan">
-                <i class="fa-solid fa-crown fa-fw"></i>
-                <span>Plan · {{ entitlements.plan_name if entitlements else 'Free' }}</span>
-            </a>
+            <details class="nav-disclosure" {% if is_account_active %}open{% endif %}>
+                <summary class="nav-disclosure-trigger">
+                    <i class="fa-solid fa-gear fa-fw"></i>
+                    <span>Settings</span>
+                    <i class="fa-solid fa-chevron-down nav-disclosure-caret" aria-hidden="true"></i>
+                </summary>
+                <div class="nav-disclosure-list">
+                    <a href="{{ url_for('profile_page') }}" class="nav-item nav-item-sub {% if active_page == 'profile' %}active{% endif %}" title="Profile">
+                        <i class="fa-solid fa-user fa-fw"></i>
+                        <span>Profile</span>
+                    </a>
+                    <a href="{{ url_for('settings_page') }}" class="nav-item nav-item-sub {% if active_page == 'settings' %}active{% endif %}" title="Preferences">
+                        <i class="fa-solid fa-sliders fa-fw"></i>
+                        <span>Preferences</span>
+                    </a>
+                    <a href="{{ url_for('security_page') }}" class="nav-item nav-item-sub {% if active_page == 'security' %}active{% endif %}" title="Security">
+                        <i class="fa-solid fa-shield-halved fa-fw"></i>
+                        <span>Security</span>
+                    </a>
+                    <a href="{{ url_for('subscription_page') }}" class="nav-item nav-item-sub {% if active_page == 'subscription' %}active{% endif %}" title="Plan">
+                        <i class="fa-solid fa-crown fa-fw"></i>
+                        <span>Plan · {{ entitlements.plan_name if entitlements else 'Free' }}</span>
+                    </a>
+                </div>
+            </details>
         </nav>
 
         <div class="sidebar-footer">
@@ -217,26 +192,26 @@
         </main>
     </div>
 
-    <nav class="mobile-bottom-nav" aria-label="Quick Mobile Navigation">
+    <nav class="mobile-bottom-nav" aria-label="Primary Mobile Navigation">
         <a href="{{ url_for('home') }}" class="bottom-nav-item {% if active_page == 'dashboard' %}active{% endif %}">
             <i class="fa-solid fa-house"></i>
-            <span>Home</span>
+            <span>Overview</span>
         </a>
         <a href="{{ url_for('transactions_page') }}" class="bottom-nav-item {% if active_page in ('transactions', 'income', 'expenses') %}active{% endif %}">
             <i class="fa-solid fa-arrow-right-arrow-left"></i>
-            <span>Ledger</span>
+            <span>Transactions</span>
         </a>
         <a href="{{ url_for('budgets_page') }}" class="bottom-nav-item {% if active_page == 'budgets' %}active{% endif %}">
             <i class="fa-solid fa-sliders"></i>
             <span>Budgets</span>
         </a>
-        <a href="{{ url_for('net_worth_page') }}" class="bottom-nav-item {% if active_page == 'net_worth' %}active{% endif %}">
-            <i class="fa-solid fa-landmark"></i>
+        <a href="{{ url_for('wealth_page') }}" class="bottom-nav-item {% if active_page in ('wealth', 'wealth_ledger', 'wealth_fd', 'wealth_bonds') %}active{% endif %}">
+            <i class="fa-solid fa-chart-line"></i>
             <span>Wealth</span>
         </a>
-        <a href="{{ url_for('profile_page') }}" class="bottom-nav-item {% if active_page in ('profile', 'settings', 'security', 'subscription') %}active{% endif %}">
-            <i class="fa-solid fa-user"></i>
-            <span>Account</span>
+        <a href="{{ url_for('goals_page') }}" class="bottom-nav-item {% if active_page == 'goals' %}active{% endif %}">
+            <i class="fa-solid fa-bullseye"></i>
+            <span>Goals</span>
         </a>
     </nav>
 </div>

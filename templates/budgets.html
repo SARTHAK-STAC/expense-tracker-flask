@@ -4,13 +4,13 @@
 {% block content %}
 <div class="page-header">
     <div>
-        <span class="eyebrow">Spending Controls</span>
-        <h1>Monthly Budgets</h1>
+        <h1>Budgets</h1>
+        <p class="muted">Set simple monthly limits so you know how much is safe to spend.</p>
     </div>
     <form method="GET" action="{{ url_for('budgets_page') }}" class="inline-form">
         <label for="budget-month" class="sr-only">Select Month</label>
         <input id="budget-month" type="month" name="month" value="{{ month }}" onchange="this.form.submit()">
-        <button type="submit" class="btn btn-secondary">Load Month</button>
+        <button type="submit" class="btn btn-secondary">Load</button>
     </form>
 </div>
 

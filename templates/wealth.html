@@ -4,8 +4,8 @@
 {% block content %}
 <div class="page-header">
     <div>
-        <span class="eyebrow">Wealth Management Engine</span>
-        <h1>{% if dash.selected_portfolio %}{{ dash.selected_portfolio.name }}{% else %}Investment Portfolios{% endif %}</h1>
+        <h1>{% if dash.selected_portfolio %}{{ dash.selected_portfolio.name }}{% else %}Wealth{% endif %}</h1>
+        <p class="muted">Track your investments, fixed deposits, and bonds in one place.</p>
     </div>
     <div class="header-actions">
         <form action="{{ url_for('wealth_market_refresh') }}" method="POST" class="inline-form">
@@ -13,27 +13,24 @@
             {% if selected_portfolio_id %}<input type="hidden" name="portfolio_id" value="{{ selected_portfolio_id }}">{% endif %}
             <button type="submit" class="btn btn-secondary">
                 <i class="fa-solid fa-rotate"></i>
-                <span>Refresh Quotes</span>
+                <span>Refresh quotes</span>
             </button>
         </form>
-        <a href="{{ url_for('fixed_deposits_page') }}" class="btn btn-secondary">
-            <i class="fa-solid fa-piggy-bank"></i>
-            <span>Fixed Deposits</span>
-        </a>
-        <a href="{{ url_for('bonds_page') }}" class="btn btn-secondary">
-            <i class="fa-solid fa-certificate"></i>
-            <span>Bonds &amp; SGBs</span>
-        </a>
-        <a href="{{ url_for('wealth_transactions_page', portfolio_id=selected_portfolio_id) }}" class="btn btn-secondary">
-            <i class="fa-solid fa-list"></i>
-            <span>Investment Ledger</span>
-        </a>
         <a href="{{ url_for('investment_analytics_page', period=period) }}" class="btn btn-primary">
             <i class="fa-solid {% if entitlements and (entitlements.is_pro or 'pro_investment_analytics' in entitlements.features) %}fa-chart-column{% else %}fa-crown{% endif %}"></i>
-            <span>{{ 'Investment Analytics' if (entitlements and (entitlements.is_pro or 'pro_investment_analytics' in entitlements.features)) else 'Pro Analytics' }}</span>
+            <span>{{ 'Analytics' if (entitlements and (entitlements.is_pro or 'pro_investment_analytics' in entitlements.features)) else 'Analytics (Pro)' }}</span>
         </a>
     </div>
 </div>
+
+<!-- Wealth Section Sub-Navigation -->
+<nav class="subnav-tabs" aria-label="Wealth Sections">
+    <a href="{{ url_for('wealth_page') }}" class="subnav-tab active">Portfolios</a>
+    <a href="{{ url_for('fixed_deposits_page') }}" class="subnav-tab">Fixed deposits</a>
+    <a href="{{ url_for('bonds_page') }}" class="subnav-tab">Bonds &amp; SGBs</a>
+    <a href="{{ url_for('wealth_transactions_page', portfolio_id=selected_portfolio_id) }}" class="subnav-tab">Ledger</a>
+    <a href="{{ url_for('net_worth_page') }}" class="subnav-tab">Net worth</a>
+</nav>
 
 <!-- INDmoney / INDstocks Read-Only Connection -->
 {% if indmoney_status %}
@@ -327,51 +324,58 @@
 </section>
 {% endif %}
 
-<!-- Portfolio, Period & Asset Class Filters -->
-<section class="panel">
-    <form method="GET" action="{{ url_for('wealth_page') }}" class="form-grid">
-        <div class="field">
-            <label for="w-port">Portfolio</label>
-            <select id="w-port" name="portfolio_id" onchange="this.form.submit()">
-                <option value="">All Portfolios ({{ dash.portfolios|length }})</option>
-                {% for p in dash.portfolios %}
-                    <option value="{{ p.id }}" {% if selected_portfolio_id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.base_currency }} · {{ p.cost_basis_method or 'FIFO' }})</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="field">
-            <label for="w-period">Period</label>
-            <select id="w-period" name="period" onchange="this.form.submit()">
-                {% for pcode, plabel in [('all','All Time'),('1m','1 Month'),('3m','3 Months'),('6m','6 Months'),('1y','1 Year'),('3y','3 Years')] %}
-                    <option value="{{ pcode }}" {% if period == pcode %}selected{% endif %}>{{ plabel }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="field">
-            <label for="w-class">Asset View</label>
-            <select id="w-class" name="asset_class" onchange="this.form.submit()">
-                <option value="">All Asset Classes</option>
-                <option value="Bonds" {% if asset_class_filter == 'Bonds' %}selected{% endif %}>All Bonds &amp; SGBs</option>
-                <option value="Gold" {% if asset_class_filter == 'Gold' %}selected{% endif %}>All Gold (incl. SGB)</option>
-                {% for at in asset_types %}
-                    <option value="{{ at }}" {% if asset_class_filter == at %}selected{% endif %}>{{ at }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="field">
-            <label for="w-start">Activity From</label>
-            <input id="w-start" type="date" name="start_date" value="{{ start_date }}">
-        </div>
-        <div class="field">
-            <label for="w-end">Activity To</label>
-            <input id="w-end" type="date" name="end_date" value="{{ end_date }}">
-        </div>
-        <div class="field field-submit">
-            <label>&nbsp;</label>
-            <button type="submit" class="btn btn-primary btn-block">Apply View</button>
-        </div>
-    </form>
-</section>
+<!-- Portfolio, Period & Asset Class Filters (Progressive Disclosure) -->
+{% set has_wealth_filters = selected_portfolio_id or (period and period != 'all') or asset_class_filter or start_date or end_date %}
+<details class="disclosure-panel" {% if has_wealth_filters %}open{% endif %}>
+    <summary class="disclosure-summary">
+        <span><i class="fa-solid fa-sliders"></i> Filter holdings &amp; period</span>
+        <span class="muted">{% if has_wealth_filters %}Filters active{% else %}All portfolios · All time{% endif %}</span>
+    </summary>
+    <div class="disclosure-body">
+        <form method="GET" action="{{ url_for('wealth_page') }}" class="form-grid">
+            <div class="field">
+                <label for="w-port">Portfolio</label>
+                <select id="w-port" name="portfolio_id" onchange="this.form.submit()">
+                    <option value="">All Portfolios ({{ dash.portfolios|length }})</option>
+                    {% for p in dash.portfolios %}
+                        <option value="{{ p.id }}" {% if selected_portfolio_id == p.id %}selected{% endif %}>{{ p.name }} ({{ p.base_currency }} · {{ p.cost_basis_method or 'FIFO' }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="w-period">Period</label>
+                <select id="w-period" name="period" onchange="this.form.submit()">
+                    {% for pcode, plabel in [('all','All Time'),('1m','1 Month'),('3m','3 Months'),('6m','6 Months'),('1y','1 Year'),('3y','3 Years')] %}
+                        <option value="{{ pcode }}" {% if period == pcode %}selected{% endif %}>{{ plabel }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="w-class">Asset View</label>
+                <select id="w-class" name="asset_class" onchange="this.form.submit()">
+                    <option value="">All Asset Classes</option>
+                    <option value="Bonds" {% if asset_class_filter == 'Bonds' %}selected{% endif %}>All Bonds &amp; SGBs</option>
+                    <option value="Gold" {% if asset_class_filter == 'Gold' %}selected{% endif %}>All Gold (incl. SGB)</option>
+                    {% for at in asset_types %}
+                        <option value="{{ at }}" {% if asset_class_filter == at %}selected{% endif %}>{{ at }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="w-start">Activity From</label>
+                <input id="w-start" type="date" name="start_date" value="{{ start_date }}">
+            </div>
+            <div class="field">
+                <label for="w-end">Activity To</label>
+                <input id="w-end" type="date" name="end_date" value="{{ end_date }}">
+            </div>
+            <div class="field field-submit">
+                <label>&nbsp;</label>
+                <button type="submit" class="btn btn-primary btn-block">Apply View</button>
+            </div>
+        </form>
+    </div>
+</details>
 
 {% if dash.stale_count > 0 or dash.unpriced_count > 0 or dash.mixed_currencies|length > 1 or dash.fx_disclaimer %}
 <section class="alert-banner-stack">
@@ -645,7 +649,13 @@
     </article>
 </section>
 
-<!-- Create Portfolio, Add Asset & Record Transaction -->
+<!-- Create Portfolio, Add Asset & Record Transaction (Progressive Disclosure) -->
+<details class="disclosure-panel" {% if not visible_holdings %}open{% endif %}>
+    <summary class="disclosure-summary">
+        <span><i class="fa-solid fa-plus"></i> Manage portfolios, assets &amp; trades</span>
+        <span class="muted">Create a portfolio, add a holding, or log a buy/sell</span>
+    </summary>
+    <div class="disclosure-body">
 <section class="grid-3">
     <article class="panel">
         <div class="panel-header"><h2>Create Portfolio</h2></div>
@@ -822,8 +832,16 @@
         </form>
     </article>
 </section>
+    </div>
+</details>
 
-<!-- Corporate Actions, Valuation Snapshots & Open FIFO Lots -->
+<!-- Advanced Tracking: Corporate Actions, Valuation Snapshots & Open FIFO Lots -->
+<details class="disclosure-panel">
+    <summary class="disclosure-summary">
+        <span><i class="fa-solid fa-sliders"></i> Advanced tracking</span>
+        <span class="muted">Splits, bonuses, valuation snapshots{% if open_lots %} &amp; open tax lots ({{ open_lots|length }}){% endif %}</span>
+    </summary>
+    <div class="disclosure-body">
 <section class="grid-2">
     <article class="panel">
         <div class="panel-header">
@@ -960,6 +978,8 @@
     </div>
 </section>
 {% endif %}
+    </div>
+</details>
 {% endblock %}
 
 {% block scripts %}

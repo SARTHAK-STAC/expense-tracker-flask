@@ -10,6 +10,15 @@
     <a href="{{ url_for('wealth_page', portfolio_id=selected_portfolio_id) }}" class="btn btn-secondary">&larr; Back to Portfolios</a>
 </div>
 
+<!-- Wealth Section Sub-Navigation -->
+<nav class="subnav-tabs" aria-label="Wealth Sections">
+    <a href="{{ url_for('wealth_page') }}" class="subnav-tab">Portfolios</a>
+    <a href="{{ url_for('fixed_deposits_page') }}" class="subnav-tab">Fixed deposits</a>
+    <a href="{{ url_for('bonds_page') }}" class="subnav-tab">Bonds &amp; SGBs</a>
+    <a href="{{ url_for('wealth_transactions_page') }}" class="subnav-tab active">Ledger</a>
+    <a href="{{ url_for('net_worth_page') }}" class="subnav-tab">Net worth</a>
+</nav>
+
 <div class="flash flash-info">
     <i class="fa-solid fa-circle-info"></i>
     <span>INDmoney holdings &amp; positions sync snapshot balances without inventing historical BUY/SELL ledger transactions. Manual ledger entries remain fully preserved.</span>
